@@ -1,3 +1,66 @@
+
+image(20261227-050307).webp
+utk tampilan ini jgn terlalu banjak tombol riset, buatkan 1 tobol riset persiswa ketika siswa mengerjakan ulang soal
+Sudah saya sederhanakan. Sekarang pada halaman Siswa, tersedia tiga tombol saja:
+
+Contoh tampilan setelah revisi
+Fiki
+
+Kelas X · NIS 123
+Edit
+
+Hapus
+
+Reset Ujian
+
+Tombol Reset Ujian akan:
+
+Mengizinkan siswa mengerjakan ulang mapel yang dipilih.
+
+Menghapus jawaban dan nilai sebelumnya pada mapel tersebut.
+
+Mempertahankan token siswa dan nilai mapel lainnya.
+
+Download guru(1).html
+
+Cara memasang
+Download file revisi dan pastikan namanya guru.html.
+
+Upload untuk menggantikan file lama di repository GitHub.
+
+Klik Commit changes.
+
+Tunggu deployment, lalu refresh portal guru.
+
+URL API sudah saya pertahankan. Tidak perlu mengubah Apps Script atau database. Kode sudah diuji secara simulasi, tetapi belum dipasang di GitHub karena akses saya hanya baca.
+
+
+guru.html
+kodenya
+Ini kode lengkap portal guru yang sudah direvisi dalam format teks agar mudah disalin:
+
+kode-guru.txt
+
+Cara memasang:
+
+Buka file teks tersebut, lalu tekan Ctrl+A → Ctrl+C.
+
+Buka guru.html di GitHub.
+
+Klik ikon pensil untuk mengedit.
+
+Hapus semua kode lama, kemudian tempel kode baru.
+
+Klik Commit changes.
+
+Tidak perlu mengubah URL API atau Google Apps Script lagi.
+
+
+kode-guru.txt
+
+
+
+
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CBT | Portal Guru</title><script>
 const API_URL = "https://script.google.com/macros/s/AKfycbwdd20qJLs5V9KsAG6X9M-9cqYUlzv2mP7TJG_Xw8kcoGMQk7WLS0qUOL-WG7tMNP0kqA/exec";
@@ -81,15 +144,37 @@ function displayValue(r,k,i){
 }
 function renderTable(){
   const t=current, records=filtered(),isResult=t==='Hasil',isSoal=t==='Soal',heading=navs.find(n=>n[0]===t)[1];
-  $('content').innerHTML='<div class="pagehead"><div><h1>'+heading+'</h1><p class="muted">'+records.length+' data ditampilkan</p></div><div class="actions">'+(!isResult?'<button id="add">+ Tambah</button>':'<button id="export">Unduh CSV</button>')+(isSoal?'<button id="import" class="secondary">Import soal</button>':'')+'<button id="reload" class="secondary">Refresh</button></div></div><div class="card"><div class="toolbar">'+(t!=='Guru'?'<div class="field"><label for="filterKelas">Kelas</label><select id="filterKelas">'+options(classList(),kelas,'Semua kelas')+'</select></div>':'')+([ 'Soal','Hasil'].includes(t)?'<div class="field"><label for="filterMapel">Mata pelajaran</label><select id="filterMapel">'+options(mapelList(),mapel,'Semua mapel')+'</select></div>':'')+'<div class="field"><label for="search">Cari data</label><input id="search" placeholder="Nama, NIS, soal..." value="'+esc(search)+'"></div><button id="find" class="secondary">Cari</button></div><div class="actions" style="margin-bottom:14px">'+(t==='Siswa'?'<button id="resetToken" class="secondary">Reset token kelas</button><button id="resetStatus" class="danger">Reset sesi aktif kelas</button>':'')+(isResult?'<button id="resetNilai" class="danger">Reset rekap kelas/mapel</button>':'')+'</div>'+(t==='Mapel'?'<p class="muted">Kerjakan = Aktif. Tidak = Nonaktif. Ujian yang sudah berjalan tetap dapat diselesaikan.</p>':'')+(isResult?'<p class="muted">Salah tidak termasuk soal kosong. Nilai = benar ÷ total × 100.</p>':'')+(records.length?'<div class="table-wrap"><table><thead><tr>'+cols[t].map(k=>'<th>'+esc(labels[k]||k.replaceAll('_',' '))+'</th>').join('')+(!isResult?'<th>Aksi</th>':'')+'</tr></thead><tbody>'+records.map((r,i)=>'<tr>'+cols[t].map(k=>'<td '+(k==='Pertanyaan'||letters.includes(k)?'class="long"':'')+'>'+displayValue(r,k,i)+'</td>').join('')+(!isResult?'<td><div class="actions"><button data-edit="'+i+'" class="secondary">Edit</button><button data-delete="'+i+'" class="danger">Hapus</button>'+(t==='Siswa'?'<button data-token="'+i+'" class="secondary">Reset token</button><button data-status="'+i+'" class="secondary">Reset sesi</button>':'')+'</div></td>':'')+'</tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada data yang sesuai.</div>')+'</div>';
+  $('content').innerHTML='<div class="pagehead"><div><h1>'+heading+'</h1><p class="muted">'+records.length+' data ditampilkan</p></div><div class="actions">'+(!isResult?'<button id="add">+ Tambah</button>':'<button id="export">Unduh CSV</button>')+(isSoal?'<button id="import" class="secondary">Import soal</button>':'')+'<button id="reload" class="secondary">Refresh</button></div></div><div class="card"><div class="toolbar">'+(t!=='Guru'?'<div class="field"><label for="filterKelas">Kelas</label><select id="filterKelas">'+options(classList(),kelas,'Semua kelas')+'</select></div>':'')+([ 'Soal','Hasil'].includes(t)?'<div class="field"><label for="filterMapel">Mata pelajaran</label><select id="filterMapel">'+options(mapelList(),mapel,'Semua mapel')+'</select></div>':'')+'<div class="field"><label for="search">Cari data</label><input id="search" placeholder="Nama, NIS, soal..." value="'+esc(search)+'"></div><button id="find" class="secondary">Cari</button></div>'+(isResult?'<div class="actions" style="margin-bottom:14px"><button id="resetNilai" class="danger">Reset rekap kelas/mapel</button></div>':'')+''+(t==='Mapel'?'<p class="muted">Kerjakan = Aktif. Tidak = Nonaktif. Ujian yang sudah berjalan tetap dapat diselesaikan.</p>':'')+(isResult?'<p class="muted">Salah tidak termasuk soal kosong. Nilai = benar ÷ total × 100.</p>':'')+(records.length?'<div class="table-wrap"><table><thead><tr>'+cols[t].map(k=>'<th>'+esc(labels[k]||k.replaceAll('_',' '))+'</th>').join('')+(!isResult?'<th>Aksi</th>':'')+'</tr></thead><tbody>'+records.map((r,i)=>'<tr>'+cols[t].map(k=>'<td '+(k==='Pertanyaan'||letters.includes(k)?'class="long"':'')+'>'+displayValue(r,k,i)+'</td>').join('')+(!isResult?'<td><div class="actions"><button data-edit="'+i+'" class="secondary">Edit</button><button data-delete="'+i+'" class="danger">Hapus</button>'+(t==='Siswa'?'<button data-retake="'+i+'" class="secondary" '+(retakeChoices(r).length?'':'disabled title="Belum ada ujian yang dapat diulang"')+'>Reset Ujian</button>':'')+'</div></td>':'')+'</tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada data yang sesuai.</div>')+'</div>';
   on('filterKelas',e=>{kelas=e.target.value;mapel='';renderTable()},'change');on('filterMapel',e=>{mapel=e.target.value;renderTable()},'change');
   on('find',()=>{search=$('search').value.trim();renderTable()});on('search',e=>{if(e.key==='Enter'){$('find').click()}},'keydown');on('reload',()=>run(refresh));on('add',()=>editor(t));on('import',importEditor);on('export',()=>exportCSV(records));
   $('content').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editor(t,records[+b.dataset.edit]));
   $('content').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Hapus data ini?'))return;await api('delete',{table:t,id:records[+b.dataset.delete][idKey[t]]});await refresh();toast('Data dihapus')}));
   $('content').querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>run(async()=>{const r=records[+b.dataset.toggle];await api('save',{table:'Mapel',record:{...r,_original:r.ID_Mapel,Tampilkan_Ujian:r.Tampilkan_Ujian==='Aktif'?'Nonaktif':'Aktif'}});await refresh();toast('Akses ujian diperbarui')}));
-  $('content').querySelectorAll('[data-token]').forEach(b=>b.onclick=()=>reset('token',records[+b.dataset.token].NIS));
-  $('content').querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>reset('status',records[+b.dataset.status].NIS));
-  on('resetToken',()=>reset('token'));on('resetStatus',()=>reset('status'));on('resetNilai',()=>reset('nilai'));
+  $('content').querySelectorAll('[data-retake]').forEach(b=>b.onclick=()=>retakeEditor(records[+b.dataset.retake]));
+  on('resetNilai',()=>reset('nilai'));
+}
+function retakeChoices(student){
+  const attempts=(data.Hasil||[]).filter(h=>String(h.NIS)===String(student.NIS)&&String(h.Kelas)===String(student.Kelas)&&['Mengerjakan','Selesai'].includes(h.Status));
+  const ids=new Set(attempts.map(h=>String(h.ID_Mapel)));
+  return (data.Mapel||[]).filter(m=>ids.has(String(m.ID_Mapel))&&String(m.Kelas)===String(student.Kelas)).map(m=>{
+    const latest=attempts.find(h=>String(h.ID_Mapel)===String(m.ID_Mapel));
+    return [String(m.ID_Mapel),m.Nama_Mapel+' — '+latest.Status+(m.Tampilkan_Ujian!=='Aktif'?' (nonaktif)':'')];
+  });
+}
+function retakeEditor(student){
+  const choices=retakeChoices(student);
+  if(!choices.length){toast('Siswa belum memiliki sesi ujian yang dapat diulang',true);return;}
+  $('editor').innerHTML='<h2>Reset ujian siswa</h2><p><strong>'+esc(student.Nama)+'</strong> · NIS '+esc(student.NIS)+' · Kelas '+esc(student.Kelas)+'</p><form id="retakeForm"><div class="field"><label for="retakeMapel">Mata pelajaran yang akan diulang</label><select id="retakeMapel" required>'+options(choices,choices.length===1?choices[0][0]:'','Pilih mata pelajaran')+'</select></div><p class="setup">Jawaban, sesi, dan nilai lama pada mapel yang dipilih akan dihapus. Token siswa dan nilai mapel lain tetap. Pastikan mapel berstatus Aktif agar siswa dapat mengulang.</p><div class="field"><label for="retakeConfirm">Ketik RESET untuk mengonfirmasi</label><input id="retakeConfirm" required autocomplete="off" placeholder="RESET"></div><div class="actions stretch"><button class="danger">Reset Ujian</button><button type="button" id="cancel" class="secondary">Batal</button></div></form>';
+  $('editor').showModal();
+  on('cancel',()=>$('editor').close());
+  on('retakeForm',e=>{e.preventDefault();run(async()=>{
+    const selected=$('retakeMapel').value;
+    if(!choices.some(([id])=>id===selected))throw new Error('Pilih mata pelajaran yang akan diulang.');
+    if($('retakeConfirm').value.trim()!=='RESET')throw new Error('Ketik RESET untuk mengonfirmasi.');
+    const result=await api('reset',{mode:'nilai',nis:String(student.NIS),kelas:String(student.Kelas),mapel:selected,semua:false,confirm:'RESET'});
+    $('editor').close();await refresh();
+    toast(result.count?'Ujian berhasil direset. Siswa dapat mengulang jika mapel aktif.':'Tidak ada sesi atau nilai yang direset.');
+  })},'submit');
 }
 function editor(t,r={}){
   const old=r[idKey[t]];
@@ -138,3 +223,4 @@ function renderSettings(){
 $('setupNote').hidden=configured();
 (async()=>{await publicBrand();if(token)await run(enter)})();
 </script></body></html>
+Respons selesai
