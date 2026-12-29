@@ -180,12 +180,12 @@ async function api(action,payload={}){
 function on(id,fn,event='click'){const e=$(id);if(e)e.addEventListener(event,fn)}
 async function publicBrand(){try{brand(await api('settings'))}catch(e){if(configured())toast(e.message,true)}}
 let token=sessionStorage.getItem('cbt:siswa')||'', profile={}, attempt=null, answers={},pending={},index=0;
-let timerHandle,saveHandle,saving=null,submitting=false,starting=false,serverBase=0,perfBase=0,autoRetry=0,saveMessage='Jawaban tersimpan di server';
+let timerHandle,saveHandle,statusHandle,statusChecking=null,saving=null,submitting=false,starting=false,serverBase=0,perfBase=0,autoRetry=0,saveMessage='Jawaban tersimpan di server';
 function draftKey(id){return 'cbt:draft:'+id}
 function storeDraft(){if(!attempt)return;try{if(Object.keys(pending).length)sessionStorage.setItem(draftKey(attempt.id),JSON.stringify(pending));else sessionStorage.removeItem(draftKey(attempt.id))}catch(e){}}
 function restoreDraft(id){try{const x=JSON.parse(sessionStorage.getItem(draftKey(id))||'{}');return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch(e){return {}}}
 function setSession(r){token=r.token;profile=r.profile;sessionStorage.setItem('cbt:siswa',token)}
-function stopTimers(){clearInterval(timerHandle);clearInterval(saveHandle)}
+function stopTimers(){clearInterval(timerHandle);clearInterval(saveHandle);clearInterval(statusHandle)}
 function loginScreen(){stopTimers();attempt=null;token='';sessionStorage.removeItem('cbt:siswa');$('examBar').hidden=true;$('login').hidden=false;$('content').hidden=true;$('kode').value='';}
 function error(e){if(e.code==='AUTH'){loginScreen();toast('Sesi berubah atau habis. Login ulang untuk melanjutkan ujian.',true)}else if(e.code==='ATTEMPT'){if(attempt)sessionStorage.removeItem(draftKey(attempt.id));stopTimers();attempt=null;sessionStorage.removeItem('cbt:active');$('examBar').hidden=true;toast(e.message,true);showMapel().catch(error)}else toast(e.message,true)}
 on('loginForm',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{setSession(await api('loginSiswa',{nis:$('nis').value.trim(),kode:$('kode').value.trim()}));$('kode').value='';await enter()}catch(e){error(e)}finally{button.disabled=false}},'submit');
@@ -210,7 +210,14 @@ async function start(mapel){
   for(const [key,value] of Object.entries(draft)){if(ids.has(key)&&[...letters,''].includes(value)){pending[key]=value;if(value==='')delete answers[key];else answers[key]=value}}
   if(Object.keys(pending).length)saveMessage='Memulihkan jawaban lokal...';
   syncClock(r.serverTime);sessionStorage.setItem('cbt:active',r.mapelId);$('login').hidden=true;$('content').hidden=false;$('examBar').hidden=false;$('examMapel').textContent=r.mapel;$('examClass').textContent='Kelas '+r.kelas;
-  stopTimers();renderExam();timerHandle=setInterval(tick,250);saveHandle=setInterval(save,3500);tick();if(remaining()>0)save();
+  stopTimers();renderExam();timerHandle=setInterval(tick,250);saveHandle=setInterval(save,3500);statusHandle=setInterval(pollExamStatus,15000);tick();if(remaining()>0)save();
+}
+async function pollExamStatus(){
+  if(!attempt||submitting||statusChecking===attempt.id)return;
+  const id=attempt.id;statusChecking=id;
+  try{const r=await api('examStatus',{id});if(!attempt||attempt.id!==id)return;if(r.selesai){completed(id);toast('Ujian telah diakhiri.');} }
+  catch(e){if(attempt&&attempt.id===id&&['AUTH','ATTEMPT'].includes(e.code))error(e)}
+  finally{if(statusChecking===id)statusChecking=null}
 }
 function tick(){if(!attempt)return;const seconds=remaining(),m=Math.floor(seconds/60),s=seconds%60;$('timer').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');$('timer').classList.toggle('warning',seconds<60);
   if(seconds===0){lockExam();if(!submitting&&Date.now()>=autoRetry)submit(true)}
@@ -230,7 +237,7 @@ function save(){
   const id=attempt.id,batch={...pending};setSaveStatus('Menyimpan jawaban…');
   saving=(async()=>{
     try{const r=await api('saveJawaban',{id,jawaban:batch});if(!attempt||attempt.id!==id)return;if(r.selesai){completed(id);return}for(const [k,v] of Object.entries(batch)){if(pending[k]===v)delete pending[k]}storeDraft();setSaveStatus(Object.keys(pending).length?'Menunggu penyimpanan…':'Jawaban tersimpan di server')}
-    catch(e){if(e.code==='AUTH'||e.code==='ATTEMPT')error(e);else setSaveStatus('Koneksi terputus. Jawaban lokal akan dicoba kirim ulang.')}
+    catch(e){if(!attempt||attempt.id!==id)return;if(e.code==='AUTH'||e.code==='ATTEMPT')error(e);else setSaveStatus('Koneksi terputus. Jawaban lokal akan dicoba kirim ulang.')}
     finally{saving=null}
   })();return saving
 }
@@ -238,12 +245,12 @@ async function submit(auto){
   if(!attempt||submitting)return;const count=attempt.soal.length-Object.keys(answers).length;
   if(!auto&&!confirm('Kirim jawaban sekarang? '+count+' soal masih kosong.'))return;
   const id=attempt.id;submitting=true;lockExam();setSaveStatus(auto?'Waktu habis. Memfinalisasi…':'Mengirim jawaban…');
-  try{if(saving)await saving;if(!attempt||attempt.id!==id)return;await api('submit',{id,jawaban:{...pending}});completed(id)}
-  catch(e){if(e.code==='AUTH'||e.code==='ATTEMPT'){error(e);return}toast('Pengiriman belum terkonfirmasi. Sistem akan mencoba lagi jika waktu habis.',true);setSaveStatus('Belum berhasil. Periksa koneksi.');autoRetry=Date.now()+3500;submitting=false;if(attempt&&remaining()>0)renderExam()}
+  try{if(saving)await saving;if(!attempt||attempt.id!==id)return;await api('submit',{id,jawaban:{...pending}});if(attempt&&attempt.id===id)completed(id)}
+  catch(e){if(!attempt||attempt.id!==id)return;if(e.code==='AUTH'||e.code==='ATTEMPT'){error(e);return}toast('Pengiriman belum terkonfirmasi. Sistem akan mencoba lagi jika waktu habis.',true);setSaveStatus('Belum berhasil. Periksa koneksi.');autoRetry=Date.now()+3500;submitting=false;if(attempt&&remaining()>0)renderExam()}
   finally{submitting=false}
 }
 function completed(id){stopTimers();sessionStorage.removeItem(draftKey(id));sessionStorage.removeItem('cbt:active');attempt=null;answers={};pending={};$('examBar').hidden=true;$('content').classList.remove('exam-locked');$('content').innerHTML='<section class="card done"><div class="done-icon">✓</div><h1>Ujian selesai</h1><p>Jawaban telah diproses. Nilai tercatat pada rekap guru.</p><button id="return">Kembali ke daftar mapel</button></section>';on('return',()=>showMapel().catch(error))}
-window.addEventListener('online',()=>{if(attempt)remaining()>0?save():tick()});
+window.addEventListener('online',()=>{if(attempt){remaining()>0?save():tick();pollExamStatus()}});
 window.addEventListener('beforeunload',e=>{if(attempt&&Object.keys(pending).length){e.preventDefault();e.returnValue=''}});
 $('setupNote').hidden=configured();
 (async()=>{await publicBrand();if(token){try{await enter()}catch(e){error(e);if(e.code!=='AUTH'&&!attempt){$('login').hidden=true;$('content').hidden=false;$('content').innerHTML='<section class="card"><h2>Belum terhubung</h2><p>'+esc(e.message)+'</p><div class="actions"><button id="retry">Coba lagi</button><button class="secondary" id="relogin">Login ulang</button></div></section>';on('retry',()=>location.reload());on('relogin',loginScreen)}}}})();
