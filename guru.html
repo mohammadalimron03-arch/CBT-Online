@@ -45,7 +45,7 @@ body::after{
 }
 header{
   position:sticky;top:0;z-index:50;
-  background:linear-gradient(115deg,rgba(231,247,255,.92),rgba(153,211,255,.83));
+  background:linear-gradient(180deg,rgba(255,255,255,.33),transparent 58%),linear-gradient(115deg,rgba(225,245,255,.90),rgba(135,201,255,.80));
   border-bottom:1px solid rgba(226,247,255,.91);
   box-shadow:0 13px 36px -19px rgba(1,24,75,.70),inset 0 1px 0 rgba(255,255,255,.95);
   -webkit-backdrop-filter:blur(23px) saturate(1.3);backdrop-filter:blur(23px) saturate(1.3)
@@ -66,7 +66,7 @@ nav button.active{color:white;background:linear-gradient(145deg,#2574dc,#113b8d)
 nav button:last-child{margin-left:auto}
 main{position:relative;z-index:0}
 .card{
-  background:linear-gradient(145deg,rgba(248,253,255,.90) 0%,rgba(218,240,255,.72) 53%,rgba(187,225,255,.74) 100%);
+  background:linear-gradient(156deg,rgba(255,255,255,.48) 0%,rgba(255,255,255,.15) 22%,transparent 42%),linear-gradient(145deg,rgba(239,249,255,.86) 0%,rgba(203,232,255,.70) 53%,rgba(163,211,255,.68) 100%);
   border:1px solid var(--glass-border);border-radius:22px;box-shadow:var(--shadow);
   -webkit-backdrop-filter:blur(22px) saturate(1.20);backdrop-filter:blur(22px) saturate(1.20)
 }
@@ -152,7 +152,7 @@ dialog::backdrop{background:rgba(3,20,62,.64);-webkit-backdrop-filter:blur(7px);
 </style></head><body>
 <header><div class="brand"><div class="mark"><span id="fallback">CBT</span><img id="logo" alt="Logo lembaga" hidden></div><div class="brandname"><strong id="institution">UJIAN ONLINE</strong><small>Portal Guru</small></div><div class="clock" id="clock"></div></div><nav id="nav" aria-label="Menu guru" hidden></nav></header>
 <main>
-<section class="card login" id="login"><div class="intro"><h1>Masuk ke portal guru</h1><p class="muted">Kelola peserta, bank soal, dan pelaksanaan ujian.</p></div><div class="setup" id="setupNote" hidden>API belum dikonfigurasi. Tempel URL Web App pada konstanta API_URL di bagian awal file ini.</div><form id="loginForm"><div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="full">Masuk</button></form></section>
+<section class="card login" id="login"><div class="intro"><h1>Masuk ke portal guru</h1><p class="muted">Kelola peserta, bank soal, dan pelaksanaan ujian.</p></div><div class="setup" id="setupNote" hidden>API belum dikonfigurasi. Tempel URL Web App pada konstanta API_URL di bagian awal file ini.</div><form id="loginForm"><div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div><div class="field"><label for="password">PIN / Password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="full">Masuk</button></form></section>
 <section id="content" hidden></section>
 </main><dialog id="editor"></dialog><div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <script>
@@ -182,9 +182,9 @@ async function publicBrand(){try{brand(await api('settings'))}catch(e){if(config
 let token=sessionStorage.getItem('cbt:guru')||'', profile={},data={},current='Dashboard',kelas='',mapel='',search='',busy=false,settings={};
 const navs=[['Dashboard','Ringkasan'],['Guru','Guru'],['Penugasan','Penugasan Guru'],['Siswa','Siswa'],['Mapel','Mata Pelajaran'],['Soal','Bank Soal'],['Monitoring','Monitoring Ujian'],['Hasil','Rekap Nilai'],['Pengaturan','Pengaturan']];
 const idKey={Guru:'ID_Guru',Siswa:'NIS',Mapel:'ID_Mapel',Soal:'ID_Soal'};
-const cols={Guru:['Nama','Username','ID_Guru','Wajib_Ganti','Akses'],Siswa:['NIS','Nama','Kelas','Token','Status'],Mapel:['Nama_Mapel','Kelas','Durasi_Menit','Tampilkan_Ujian'],Soal:['Pertanyaan','Kelas','ID_Mapel','A','B','C','D','E','Kunci'],Hasil:['NIS','Nama','Kelas','Mapel','Status','Total','Benar','Salah','Kosong','Nilai','Waktu']};
-const labels={Nama_Mapel:'Mata pelajaran',ID_Mapel:'Mata pelajaran',Durasi_Menit:'Durasi (menit)',Tampilkan_Ujian:'Akses ujian',Wajib_Ganti:'Wajib ganti sandi',ID_Guru:'ID Guru'};
-const fields={Guru:['Nama','Username','Password'],Siswa:['NIS','Nama','Kelas','Token'],Mapel:['Nama_Mapel','Kelas','Durasi_Menit','Tampilkan_Ujian'],Soal:['ID_Mapel','Pertanyaan','A','B','C','D','E','Kunci']};
+const cols={Guru:['Nama','Username','ID_Guru','Akses'],Siswa:['NIS','Nama','Kelas','Status'],Mapel:['Nama_Mapel','Kelas','Durasi_Menit','Tampilkan_Ujian'],Soal:['Pertanyaan','Kelas','ID_Mapel','A','B','C','D','E','Kunci'],Hasil:['NIS','Nama','Kelas','Mapel','Status','Total','Benar','Salah','Kosong','Nilai','Waktu']};
+const labels={Nama_Mapel:'Mata pelajaran',ID_Mapel:'Mata pelajaran',Durasi_Menit:'Durasi (menit)',Tampilkan_Ujian:'Akses ujian',Password:'PIN (4 angka)',ID_Guru:'ID Guru'};
+const fields={Guru:['Nama','Username','Password'],Siswa:['NIS','Nama','Kelas'],Mapel:['Nama_Mapel','Kelas','Durasi_Menit','Tampilkan_Ujian'],Soal:['ID_Mapel','Pertanyaan','A','B','C','D','E','Kunci']};
 const isAdmin=()=>profile.akses==='admin';
 const allowedNav=()=>navs.filter(([k])=>isAdmin()||!['Guru','Siswa','Penugasan'].includes(k));
 let monitorId='',monitorBusy=false,monitorData=null,monitorOffset=0,monitorGeneration=0;
@@ -192,13 +192,13 @@ function setSession(r){token=r.token;profile=r.profile;sessionStorage.setItem('c
 function showLogin(){monitorGeneration++;monitorBusy=false;current='Dashboard';monitorId='';monitorData=null;token='';profile={};sessionStorage.removeItem('cbt:guru');$('nav').hidden=true;$('content').hidden=true;$('login').hidden=false;$('password').value='';if($('editor').open)$('editor').close()}
 async function run(fn){if(busy)return;busy=true;document.body.setAttribute('aria-busy','true');const buttons=[...document.querySelectorAll('button:not(:disabled)')];buttons.forEach(b=>b.disabled=true);try{await fn()}catch(e){if(e.code==='AUTH')showLogin();else if(e.code==='CHANGE_PASSWORD')passwordPage();toast(e.message,true)}finally{busy=false;document.body.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false)}}
 async function refresh(){data=await api('adminData');settings=data.Pengaturan;brand(settings);render()}
-async function enter(){profile=await api('profileGuru');$('login').hidden=true;$('content').hidden=false;if(profile.wajibGanti){passwordPage();return}await refresh()}
+async function enter(){profile=await api('profileGuru');$('login').hidden=true;$('content').hidden=false;await refresh()}
 on('loginForm',e=>{e.preventDefault();run(async()=>{setSession(await api('loginGuru',{username:$('username').value,password:$('password').value}));$('password').value='';await enter()})},'submit');
 async function logout(){try{await api('logout')}catch(e){}showLogin()}
-function passwordPage(){monitorGeneration++;monitorBusy=false;current='Dashboard';
+function passwordPage(){if(!isAdmin()){toast('Hanya admin yang dapat mengubah PIN.',true);return;}monitorGeneration++;monitorBusy=false;current='Dashboard';
   $('login').hidden=true;$('content').hidden=false;$('nav').hidden=true;
-  $('content').innerHTML='<section class="card login"><h1>Ubah password</h1><p class="muted">Gunakan password pribadi minimal 10 karakter.</p><form id="passForm"><div class="field"><label for="oldPass">Password lama</label><input id="oldPass" type="password" required autocomplete="current-password"></div><div class="field"><label for="newPass">Password baru</label><input id="newPass" type="password" minlength="10" maxlength="128" required autocomplete="new-password"></div><div class="field"><label for="repeatPass">Ulangi password baru</label><input id="repeatPass" type="password" minlength="10" required></div><div class="actions stretch"><button>Simpan password</button><button id="leavePass" type="button" class="secondary">Keluar</button></div></form></section>';
-  on('leavePass',()=>run(logout));on('passForm',e=>{e.preventDefault();run(async()=>{if($('newPass').value!==$('repeatPass').value)throw new Error('Password baru tidak sama');setSession(await api('changePassword',{current:$('oldPass').value,password:$('newPass').value}));toast('Password diperbarui');await enter()})},'submit')
+  $('content').innerHTML='<section class="card login"><h1>Ubah PIN admin</h1><p class="muted">Masukkan password lama, lalu tetapkan PIN baru 4 angka.</p><form id="passForm"><div class="field"><label for="oldPass">Password lama</label><input id="oldPass" type="password" required autocomplete="current-password"></div><div class="field"><label for="newPass">PIN baru</label><input id="newPass" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required autocomplete="new-password"></div><div class="field"><label for="repeatPass">Ulangi PIN baru</label><input id="repeatPass" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required></div><div class="actions stretch"><button>Simpan PIN</button><button id="leavePass" type="button" class="secondary">Keluar</button></div></form></section>';
+  on('leavePass',()=>run(logout));on('passForm',e=>{e.preventDefault();run(async()=>{if($('newPass').value!==$('repeatPass').value)throw new Error('PIN baru tidak sama');setSession(await api('changePassword',{current:$('oldPass').value,password:$('newPass').value}));toast('PIN diperbarui');await enter()})},'submit')
 }
 function selectPage(page){if(!allowedNav().some(([k])=>k===page))return;monitorGeneration++;monitorBusy=false;current=page;kelas='';mapel='';search='';if(page==='Hasil'||page==='Monitoring')run(refresh);else render()}
 function render(){
@@ -225,7 +225,7 @@ function displayValue(r,k,i){
 }
 function renderTable(){
   const t=current, records=filtered(),isResult=t==='Hasil',isSoal=t==='Soal',canEdit=!isResult&&(isAdmin()||isSoal),heading=navs.find(n=>n[0]===t)[1];
-  $('content').innerHTML='<div class="pagehead"><div><h1>'+heading+'</h1><p class="muted">'+records.length+' data ditampilkan</p></div><div class="actions">'+(canEdit?'<button id="add">+ Tambah</button>':isResult?'<button id="export">Unduh CSV</button>':'')+(isSoal?'<button id="import" class="secondary">Import soal</button>':'')+'<button id="reload" class="secondary">Refresh</button></div></div><div class="card"><div class="toolbar">'+(t!=='Guru'?'<div class="field"><label for="filterKelas">Kelas</label><select id="filterKelas">'+options(classList(),kelas,'Semua kelas')+'</select></div>':'')+([ 'Soal','Hasil'].includes(t)?'<div class="field"><label for="filterMapel">Mata pelajaran</label><select id="filterMapel">'+options(mapelList(),mapel,'Semua mapel')+'</select></div>':'')+'<div class="field"><label for="search">Cari data</label><input id="search" placeholder="Nama, NIS, soal..." value="'+esc(search)+'"></div><button id="find" class="secondary">Cari</button></div>'+(isResult&&isAdmin()?'<div class="actions" style="margin-bottom:14px"><button id="resetNilai" class="danger">Reset rekap kelas/mapel</button></div>':'')+''+(t==='Mapel'?'<p class="muted">Kerjakan = Aktif. Tidak = Nonaktif. Ujian yang sudah berjalan tetap dapat diselesaikan.</p>':'')+(isResult?'<p class="muted">Salah tidak termasuk soal kosong. Nilai = benar ÷ total × 100.</p>':'')+(records.length?'<div class="table-wrap"><table><thead><tr>'+cols[t].map(k=>'<th>'+esc(labels[k]||k.replaceAll('_',' '))+'</th>').join('')+(canEdit?'<th>Aksi</th>':'')+'</tr></thead><tbody>'+records.map((r,i)=>'<tr>'+cols[t].map(k=>'<td '+(k==='Pertanyaan'||letters.includes(k)?'class="long"':'')+'>'+displayValue(r,k,i)+'</td>').join('')+(canEdit?'<td><div class="actions"><button data-edit="'+i+'" class="secondary">Edit</button><button data-delete="'+i+'" class="danger">Hapus</button>'+(t==='Siswa'?'<button data-retake="'+i+'" class="secondary" '+(retakeChoices(r).length?'':'disabled title="Belum ada ujian yang dapat diulang"')+'>Reset Ujian</button>':'')+'</div></td>':'')+'</tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada data yang sesuai.</div>')+'</div>';
+  $('content').innerHTML='<div class="pagehead"><div><h1>'+heading+'</h1><p class="muted">'+records.length+' data ditampilkan</p></div><div class="actions">'+(canEdit?'<button id="add">+ Tambah</button>':isResult?'<button id="export">Unduh CSV</button>':'')+(isSoal?'<button id="import" class="secondary">Import soal</button>':'')+'<button id="reload" class="secondary">Refresh</button></div></div><div class="card"><div class="toolbar">'+(t!=='Guru'?'<div class="field"><label for="filterKelas">Kelas</label><select id="filterKelas">'+options(classList(),kelas,'Semua kelas')+'</select></div>':'')+([ 'Soal','Hasil'].includes(t)?'<div class="field"><label for="filterMapel">Mata pelajaran</label><select id="filterMapel">'+options(mapelList(),mapel,'Semua mapel')+'</select></div>':'')+'<div class="field"><label for="search">Cari data</label><input id="search" placeholder="Nama, NIS, soal..." value="'+esc(search)+'"></div><button id="find" class="secondary">Cari</button></div>'+(isResult&&isAdmin()?'<div class="actions" style="margin-bottom:14px"><button id="resetNilai" class="danger">Reset rekap kelas/mapel</button></div>':'')+''+(t==='Mapel'?'<p class="muted">Kerjakan = Aktif. Tidak = Nonaktif. Ujian yang sudah berjalan tetap dapat diselesaikan.</p>':'')+(isResult?'<p class="muted">Salah tidak termasuk soal kosong. Nilai = benar ÷ total × 100.</p>':'')+(records.length?'<div class="table-wrap"><table><thead><tr>'+cols[t].map(k=>'<th>'+esc(labels[k]||k.replaceAll('_',' '))+'</th>').join('')+(canEdit?'<th>Aksi</th>':'')+'</tr></thead><tbody>'+records.map((r,i)=>'<tr>'+cols[t].map(k=>'<td '+(k==='Pertanyaan'||letters.includes(k)?'class="long"':'')+'>'+displayValue(r,k,i)+'</td>').join('')+(canEdit?'<td><div class="actions"><button data-edit="'+i+'" class="secondary">Edit</button><button data-delete="'+i+'" class="danger">Hapus</button>'+(t==='Siswa'?'<button data-retake="'+i+'" class="secondary">Reset Siswa</button>':'')+'</div></td>':'')+'</tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada data yang sesuai.</div>')+'</div>';
   on('filterKelas',e=>{kelas=e.target.value;mapel='';renderTable()},'change');on('filterMapel',e=>{mapel=e.target.value;renderTable()},'change');
   on('find',()=>{search=$('search').value.trim();renderTable()});on('search',e=>{if(e.key==='Enter'){$('find').click()}},'keydown');on('reload',()=>run(refresh));on('add',()=>editor(t));on('import',importEditor);on('export',()=>exportCSV(records));
   $('content').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editor(t,records[+b.dataset.edit]));
@@ -242,19 +242,24 @@ function retakeChoices(student){
     return [String(m.ID_Mapel),m.Nama_Mapel+' — '+latest.Status+(m.Tampilkan_Ujian!=='Aktif'?' (nonaktif)':'')];
   });
 }
-function retakeEditor(student){
-  const choices=retakeChoices(student);
-  if(!choices.length){toast('Siswa belum memiliki sesi ujian yang dapat diulang',true);return;}
-  $('editor').innerHTML='<h2>Reset ujian siswa</h2><p><strong>'+esc(student.Nama)+'</strong> · NIS '+esc(student.NIS)+' · Kelas '+esc(student.Kelas)+'</p><form id="retakeForm"><div class="field"><label for="retakeMapel">Mata pelajaran yang akan diulang</label><select id="retakeMapel" required>'+options(choices,choices.length===1?choices[0][0]:'','Pilih mata pelajaran')+'</select></div><p class="setup">Jawaban, sesi, dan nilai lama pada mapel yang dipilih akan dihapus. Token siswa dan nilai mapel lain tetap. Pastikan mapel berstatus Aktif agar siswa dapat mengulang.</p><div class="field"><label for="retakeConfirm">Ketik RESET untuk mengonfirmasi</label><input id="retakeConfirm" required autocomplete="off" placeholder="RESET"></div><div class="actions stretch"><button class="danger">Reset Ujian</button><button type="button" id="cancel" class="secondary">Batal</button></div></form>';
+function retakeEditor(student,scope='',givenChoices=null){
+  const choices=givenChoices===null?retakeChoices(student):givenChoices;
+  $('editor').innerHTML='<h2>Reset siswa</h2><p><strong>'+esc(student.Nama)+'</strong> · NIS '+esc(student.NIS)+' · Kelas '+esc(student.Kelas)+'</p><form id="retakeForm"><div class="field"><label for="resetMode">Jenis reset</label><select id="resetMode"><option value="login">Reset login saja</option>'+(choices.length?'<option value="ujian">Reset ujian (hapus hasil mapel)</option>':'')+'</select></div><div class="field" id="retakeMapelField" hidden><label for="retakeMapel">Mata pelajaran yang akan diulang</label><select id="retakeMapel">'+options(choices,choices.length===1?choices[0][0]:'','Pilih mata pelajaran')+'</select></div><p class="setup" id="resetNote">Siswa dapat login kembali di perangkat lain. Jawaban tersimpan, timer dan nilai tidak dihapus.</p><div class="field"><label for="retakeConfirm">Ketik RESET untuk mengonfirmasi</label><input id="retakeConfirm" required autocomplete="off" placeholder="RESET"></div><div class="actions stretch"><button class="danger">Reset Siswa</button><button type="button" id="cancel" class="secondary">Batal</button></div></form>';
   $('editor').showModal();
   on('cancel',()=>$('editor').close());
+  on('resetMode',()=>{const exam=$('resetMode').value==='ujian';$('retakeMapelField').hidden=!exam;$('retakeMapel').required=exam;$('resetNote').textContent=exam?'Jawaban dan nilai lama mapel terpilih dihapus; login tidak direset. Siswa dapat mengulang jika mapel aktif.':'Siswa dapat login kembali di perangkat lain. Jawaban tersimpan, timer dan nilai tidak dihapus.'},'change');
   on('retakeForm',e=>{e.preventDefault();run(async()=>{
-    const selected=$('retakeMapel').value;
-    if(!choices.some(([id])=>id===selected))throw new Error('Pilih mata pelajaran yang akan diulang.');
     if($('retakeConfirm').value.trim()!=='RESET')throw new Error('Ketik RESET untuk mengonfirmasi.');
-    const result=await api('reset',{mode:'nilai',nis:String(student.NIS),kelas:String(student.Kelas),mapel:selected,semua:false,confirm:'RESET'});
+    if($('resetMode').value==='login'){
+      await api('resetStudentLogin',{nis:String(student.NIS),mapel:scope,confirm:'RESET'});
+      toast('Login siswa direset. Siswa dapat login kembali.');
+    }else{
+      const selected=$('retakeMapel').value;
+      if(!choices.some(([id])=>id===selected))throw new Error('Pilih mapel yang akan diulang.');
+      await api('reset',{mode:'nilai',nis:String(student.NIS),kelas:String(student.Kelas),mapel:selected,semua:false,confirm:'RESET'});
+      toast('Ujian direset. Siswa dapat mengulang jika mapel aktif.');
+    }
     $('editor').close();await refresh();
-    toast(result.count?'Ujian berhasil direset. Siswa dapat mengulang jika mapel aktif.':'Tidak ada sesi atau nilai yang direset.');
   })},'submit');
 }
 function editor(t,r={}){
@@ -265,9 +270,9 @@ function editor(t,r={}){
     else if(k==='Kunci')html='<select name="Kunci" required>'+options(letters.map(v=>[v,v]),r[k],'Pilih kunci')+'</select>';
     else if(k==='Tampilkan_Ujian')html='<select name="'+k+'"><option value="Nonaktif">Tidak (Nonaktif)</option><option value="Aktif" '+(value==='Aktif'?'selected':'')+'>Kerjakan (Aktif)</option></select>';
     else if(k==='Pertanyaan'||letters.includes(k))html='<textarea rows="'+(k==='Pertanyaan'?4:2)+'" name="'+k+'" maxlength="'+(k==='Pertanyaan'?1500:600)+'" required>'+esc(value)+'</textarea>';
-    else if(k==='Password')html='<input name="Password" type="password" autocomplete="new-password" minlength="10" maxlength="128" '+(old?'placeholder="Kosongkan jika tidak diubah"':'required')+'>';
+    else if(k==='Password')html='<input name="Password" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" '+(old?'placeholder="Kosongkan jika PIN tidak diubah"':'required')+'>';
     else if(k==='Durasi_Menit')html='<input name="'+k+'" type="number" min="1" max="300" required value="'+esc(value||60)+'">';
-    else html='<input name="'+k+'" value="'+esc(value)+'" '+(k==='Token'?'placeholder="Otomatis jika kosong" minlength="6" maxlength="40"':'required maxlength="'+(k==='NIS'?40:120)+'"')+' '+(k==='NIS'&&old?'readonly':'')+'>';
+    else html='<input name="'+k+'" value="'+esc(value)+'" '+('required maxlength="'+(k==='NIS'?40:120)+'"')+' '+(k==='NIS'&&old?'readonly':'')+'>';
     return '<label class="field '+(k==='Pertanyaan'?'wide':'')+'">'+esc(labels[k]||k)+' '+html+'</label>'
   }).join('');
   $('editor').innerHTML='<h2>'+(old?'Edit':'Tambah')+' '+navs.find(n=>n[0]===t)[1]+'</h2><form id="editForm"><div class="formgrid">'+controls+'</div><div class="actions stretch"><button>Simpan data</button><button id="cancel" type="button" class="secondary">Batal</button></div></form>';
@@ -293,14 +298,13 @@ function importEditor(){
     const result=await api('replaceSoal',{mapel:selectedMapel,kelas:selectedKelas,items,confirm:'REPLACE'});
     $('editor').close();await refresh();toast(result.added+' soal baru disimpan. '+result.removed+' soal lama diganti.')})},'submit')
 }
-function reset(mode,nis=''){run(async()=>{const scope=nis?'NIS '+nis:[kelas||'Semua kelas',mapel?mapelName(mapel):'Semua mapel'].join(' / ');const explanation=mode==='token'?'Token diganti, peserta harus login ulang.':mode==='status'?'Sesi yang sedang berjalan dibatalkan; nilai yang sudah selesai tidak dihapus.':'Semua sesi & nilai dalam cakupan dihapus permanen; siswa bisa mengulang.';
+function reset(mode,nis=''){run(async()=>{const scope=nis?'NIS '+nis:[kelas||'Semua kelas',mapel?mapelName(mapel):'Semua mapel'].join(' / ');const explanation=mode==='status'?'Sesi yang sedang berjalan dibatalkan; nilai yang sudah selesai tidak dihapus.':'Semua sesi & nilai dalam cakupan dihapus permanen; siswa bisa mengulang.';
   if(prompt(scope+'\n'+explanation+'\nKetik RESET untuk melanjutkan')!=='RESET')return;
-  const res=await api('reset',{mode,nis,kelas,mapel:mode==='token'?'':mapel,semua:!nis&&!kelas&&!mapel,confirm:'RESET'});await refresh();toast(res.count+' data diproses')})}
+  const res=await api('reset',{mode,nis,kelas,mapel,semua:!nis&&!kelas&&!mapel,confirm:'RESET'});await refresh();toast(res.count+' data diproses')})}
 function exportCSV(rows){const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};const csv=[cols.Hasil.join(','),...rows.map(r=>cols.Hasil.map(k=>cell(r[k])).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rekap-cbt.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
 function renderAccount(){
-  $('content').innerHTML='<section class="card"><h1>Akun saya</h1><p>'+esc(profile.nama)+' · Guru</p><button id="changePass">Ubah password saya</button></section>';
-  on('changePass',passwordPage);
+  $('content').innerHTML='<section class="card"><h1>Akun saya</h1><p>'+esc(profile.nama)+' · Guru</p><p class="muted">Perubahan PIN hanya dapat dilakukan oleh administrator.</p></section>';
 }
 function renderAssignments(){
   const teachers=data.Guru.filter(g=>g.ID_Guru!=='G01'), rows=data.Penugasan||[];
@@ -325,9 +329,9 @@ function updateCountdowns(){document.querySelectorAll('[data-deadline]').forEach
 function drawMonitor(r){
   const rows=r.rows, counts=['Belum','Mengerjakan','Selesai'].map(s=>[s,rows.filter(x=>x.status===s).length]);
   $('monitorTime').textContent=r.mapel.nama+' · Kelas '+r.mapel.kelas+' · '+r.mapel.akses+' · Diperbarui '+new Date(r.serverTime).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB';
-  $('monitorTable').innerHTML='<div class="grid">'+counts.map(([s,n])=>'<div class="card"><div class="muted">'+s+'</div><div class="stat">'+n+'</div></div>').join('')+'</div>'+(rows.length?'<div class="table-wrap"><table><thead><tr><th>NIS</th><th>Nama siswa</th><th>Status</th><th>Terjawab</th><th>Sisa waktu</th><th>Nilai</th><th>Aksi</th></tr></thead><tbody>'+rows.map((v,i)=>'<tr><td>'+esc(v.nis)+'</td><td>'+esc(v.nama)+'</td><td>'+status(v.status)+'</td><td>'+(v.total?esc(v.answered)+' / '+esc(v.total):'–')+'</td><td>'+(v.deadline?'<strong data-deadline="'+Number(v.deadline)+'">'+countdown(v.deadline)+'</strong>':'–')+'</td><td>'+esc(v.nilai??'–')+'</td><td><div class="actions">'+(v.status==='Mengerjakan'?'<button class="danger" data-finish="'+i+'">Akhiri Ujian</button>':'')+(v.attemptId?'<button class="secondary" data-reset="'+i+'">Reset Ujian</button>':'–')+'</div></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada siswa di kelas ini.</div>');
+  $('monitorTable').innerHTML='<div class="grid">'+counts.map(([s,n])=>'<div class="card"><div class="muted">'+s+'</div><div class="stat">'+n+'</div></div>').join('')+'</div>'+(rows.length?'<div class="table-wrap"><table><thead><tr><th>NIS</th><th>Nama siswa</th><th>Status</th><th>Terjawab</th><th>Sisa waktu</th><th>Nilai</th><th>Aksi</th></tr></thead><tbody>'+rows.map((v,i)=>'<tr><td>'+esc(v.nis)+'</td><td>'+esc(v.nama)+'</td><td>'+status(v.status)+'</td><td>'+(v.total?esc(v.answered)+' / '+esc(v.total):'–')+'</td><td>'+(v.deadline?'<strong data-deadline="'+Number(v.deadline)+'">'+countdown(v.deadline)+'</strong>':'–')+'</td><td>'+esc(v.nilai??'–')+'</td><td><div class="actions">'+(v.status==='Mengerjakan'?'<button class="danger" data-finish="'+i+'">Akhiri Ujian</button>':'')+'<button class="secondary" data-reset="'+i+'">Reset Siswa</button>'+'</div></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Belum ada siswa di kelas ini.</div>');
   $('monitorTable').querySelectorAll('[data-finish]').forEach(b=>b.onclick=()=>run(async()=>{const v=rows[+b.dataset.finish];if(!confirm('Akhiri ujian '+v.nama+'? Nilai dihitung dari jawaban terakhir yang tersimpan di server.'))return;await api('finishByTeacher',{id:v.attemptId,mapel:r.mapel.id,confirm:'FINISH'});toast('Ujian diakhiri. Nilai sudah diproses.');await refresh()}));
-  $('monitorTable').querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>run(async()=>{const v=rows[+b.dataset.reset];if(prompt('Reset ujian '+v.nama+'? Jawaban dan nilai mapel ini akan dihapus; token dan nilai mapel lain tetap. Ketik RESET.')!=='RESET')return;await api('reset',{mode:'nilai',nis:v.nis,kelas:r.mapel.kelas,mapel:r.mapel.id,semua:false,confirm:'RESET'});toast('Ujian direset. Siswa bisa mengulang jika mapel aktif.');await refresh()}));
+  $('monitorTable').querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{const v=rows[+b.dataset.reset];retakeEditor({NIS:v.nis,Nama:v.nama,Kelas:r.mapel.kelas},r.mapel.id,v.attemptId?[[r.mapel.id,r.mapel.nama+' — '+v.status]]:[])});
 }
 async function loadMonitor(force=false){
   if(!token||current!=='Monitoring'||!monitorId||(!force&&(busy||monitorBusy||document.hidden)))return;
@@ -342,7 +346,7 @@ setInterval(()=>loadMonitor(),20000);
 
 function renderSettings(){
   let logo=settings.logo_base64||'',url=settings.logo_url||'';
-  $('content').innerHTML='<div class="pagehead"><div><h1>Pengaturan lembaga</h1><p class="muted">Identitas yang tampil di portal guru dan siswa.</p></div></div><section class="card"><form id="settingForm"><div class="field"><label for="instName">Nama lembaga</label><input id="instName" required maxlength="120" value="'+esc(settings.nama_lembaga)+'"></div><div class="field"><label for="logoFile">Upload logo PNG / JPG</label><input id="logoFile" type="file" accept="image/png,image/jpeg"><p class="muted">Gambar otomatis diperkecil. Maksimal file sumber 5 MB.</p></div><div class="field"><label for="logoUrl">Atau URL gambar HTTPS</label><input id="logoUrl" type="url" value="'+esc(url)+'" placeholder="https://..."></div><div class="field"><label>Preview logo</label><img id="preview" class="preview" alt="Preview logo" hidden><p id="noLogo" class="muted">Logo belum dipilih.</p></div><div class="actions"><button>Simpan pengaturan</button><button type="button" id="removeLogo" class="secondary">Hapus logo</button></div></form></section><section class="card"><h2>Keamanan akun</h2><button id="changePass" class="secondary">Ubah password saya</button></section>';
+  $('content').innerHTML='<div class="pagehead"><div><h1>Pengaturan lembaga</h1><p class="muted">Identitas yang tampil di portal guru dan siswa.</p></div></div><section class="card"><form id="settingForm"><div class="field"><label for="instName">Nama lembaga</label><input id="instName" required maxlength="120" value="'+esc(settings.nama_lembaga)+'"></div><div class="field"><label for="logoFile">Upload logo PNG / JPG</label><input id="logoFile" type="file" accept="image/png,image/jpeg"><p class="muted">Gambar otomatis diperkecil. Maksimal file sumber 5 MB.</p></div><div class="field"><label for="logoUrl">Atau URL gambar HTTPS</label><input id="logoUrl" type="url" value="'+esc(url)+'" placeholder="https://..."></div><div class="field"><label>Preview logo</label><img id="preview" class="preview" alt="Preview logo" hidden><p id="noLogo" class="muted">Logo belum dipilih.</p></div><div class="actions"><button>Simpan pengaturan</button><button type="button" id="removeLogo" class="secondary">Hapus logo</button></div></form></section><section class="card"><h2>Keamanan akun</h2><button id="changePass" class="secondary">Ubah PIN admin</button></section>';
   function preview(){const src=logoSource({logo_base64:logo,logo_url:url});$('preview').hidden=!src;$('noLogo').hidden=!!src;if(src)$('preview').src=src}
   $('preview').onerror=()=>{$('preview').hidden=true;$('noLogo').hidden=false;$('noLogo').textContent='URL gambar tidak dapat dimuat.'};preview();
   on('logoUrl',e=>{url=e.target.value.trim();logo='';$('logoFile').value='';preview()},'input');

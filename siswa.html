@@ -48,7 +48,7 @@ body::after{
 }
 header{
   position:sticky;top:0;z-index:50;
-  background:linear-gradient(115deg,rgba(231,247,255,.92),rgba(153,211,255,.83));
+  background:linear-gradient(180deg,rgba(255,255,255,.33),transparent 58%),linear-gradient(115deg,rgba(225,245,255,.90),rgba(135,201,255,.80));
   border-bottom:1px solid rgba(226,247,255,.91);
   box-shadow:0 13px 36px -19px rgba(1,24,75,.70),inset 0 1px 0 rgba(255,255,255,.95);
   -webkit-backdrop-filter:blur(23px) saturate(1.3);backdrop-filter:blur(23px) saturate(1.3)
@@ -69,7 +69,7 @@ nav button.active{color:white;background:linear-gradient(145deg,#2574dc,#113b8d)
 nav button:last-child{margin-left:auto}
 main{position:relative;z-index:0}
 .card{
-  background:linear-gradient(145deg,rgba(248,253,255,.90) 0%,rgba(218,240,255,.72) 53%,rgba(187,225,255,.74) 100%);
+  background:linear-gradient(156deg,rgba(255,255,255,.48) 0%,rgba(255,255,255,.15) 22%,transparent 42%),linear-gradient(145deg,rgba(239,249,255,.86) 0%,rgba(203,232,255,.70) 53%,rgba(163,211,255,.68) 100%);
   border:1px solid var(--glass-border);border-radius:22px;box-shadow:var(--shadow);
   -webkit-backdrop-filter:blur(22px) saturate(1.20);backdrop-filter:blur(22px) saturate(1.20)
 }
@@ -155,7 +155,7 @@ dialog::backdrop{background:rgba(3,20,62,.64);-webkit-backdrop-filter:blur(7px);
 </style></head><body>
 
 <header><div class="brand"><div class="mark"><span id="fallback">CBT</span><img id="logo" alt="Logo lembaga" hidden></div><div class="brandname"><strong id="institution">UJIAN ONLINE</strong><small>Portal Siswa</small></div><div class="clock" id="clock"></div></div><div class="exam-bar" id="examBar" hidden><div><strong id="examMapel"></strong><small id="examClass"></small></div><div id="timer" class="timer" aria-label="Sisa waktu">00:00</div></div></header>
-<main><section class="card login" id="login"><div class="intro"><h1>Login peserta ujian</h1><p class="muted">Masukkan NIS dan token yang dibagikan guru.</p></div><div class="setup" id="setupNote" hidden>API belum dikonfigurasi. Hubungi administrator.</div><form id="loginForm"><div class="field"><label for="nis">NIS</label><input id="nis" autocomplete="username" required></div><div class="field"><label for="kode">Token ujian</label><input id="kode" type="password" autocomplete="current-password" required></div><button class="full">Masuk</button></form></section><section id="content" hidden></section></main>
+<main><section class="card login" id="login"><div class="intro"><h1>Login peserta ujian</h1><p class="muted">Masukkan NIS Anda. Login hanya dapat dilakukan satu kali sampai direset oleh guru atau admin.</p></div><div class="setup" id="setupNote" hidden>API belum dikonfigurasi. Hubungi administrator.</div><form id="loginForm"><div class="field"><label for="nis">NIS</label><input id="nis" autocomplete="username" required></div><button class="full">Masuk</button></form></section><section id="content" hidden></section></main>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -181,16 +181,17 @@ async function api(action,payload={}){
 }
 function on(id,fn,event='click'){const e=$(id);if(e)e.addEventListener(event,fn)}
 async function publicBrand(){try{brand(await api('settings'))}catch(e){if(configured())toast(e.message,true)}}
-let token=sessionStorage.getItem('cbt:siswa')||'', profile={}, attempt=null, answers={},pending={},index=0;
+const loginKey='cbt:siswa:nis';
+let token=localStorage.getItem(loginKey)||'', profile={}, attempt=null, answers={},pending={},index=0;
 let timerHandle,saveHandle,statusHandle,statusChecking=null,saving=null,submitting=false,starting=false,serverBase=0,perfBase=0,autoRetry=0,saveMessage='Jawaban tersimpan di server';
 function draftKey(id){return 'cbt:draft:'+id}
 function storeDraft(){if(!attempt)return;try{if(Object.keys(pending).length)sessionStorage.setItem(draftKey(attempt.id),JSON.stringify(pending));else sessionStorage.removeItem(draftKey(attempt.id))}catch(e){}}
 function restoreDraft(id){try{const x=JSON.parse(sessionStorage.getItem(draftKey(id))||'{}');return x&&typeof x==='object'&&!Array.isArray(x)?x:{}}catch(e){return {}}}
-function setSession(r){token=r.token;profile=r.profile;sessionStorage.setItem('cbt:siswa',token)}
+function setSession(r){token=r.token;profile=r.profile;localStorage.setItem(loginKey,token)}
 function stopTimers(){clearInterval(timerHandle);clearInterval(saveHandle);clearInterval(statusHandle)}
-function loginScreen(){stopTimers();attempt=null;token='';sessionStorage.removeItem('cbt:siswa');$('examBar').hidden=true;$('login').hidden=false;$('content').hidden=true;$('kode').value='';}
-function error(e){if(e.code==='AUTH'){loginScreen();toast('Sesi berubah atau habis. Login ulang untuk melanjutkan ujian.',true)}else if(e.code==='ATTEMPT'){if(attempt)sessionStorage.removeItem(draftKey(attempt.id));stopTimers();attempt=null;sessionStorage.removeItem('cbt:active');$('examBar').hidden=true;toast(e.message,true);showMapel().catch(error)}else toast(e.message,true)}
-on('loginForm',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{setSession(await api('loginSiswa',{nis:$('nis').value.trim(),kode:$('kode').value.trim()}));$('kode').value='';await enter()}catch(e){error(e)}finally{button.disabled=false}},'submit');
+function loginScreen(){stopTimers();attempt=null;token='';localStorage.removeItem(loginKey);sessionStorage.removeItem('cbt:active');$('examBar').hidden=true;$('login').hidden=false;$('content').hidden=true;}
+function error(e){if(e.code==='AUTH'){loginScreen();toast('Sesi ditutup atau direset. Login menggunakan NIS; hubungi guru jika masih terkunci.',true)}else if(e.code==='ATTEMPT'){if(attempt)sessionStorage.removeItem(draftKey(attempt.id));stopTimers();attempt=null;sessionStorage.removeItem('cbt:active');$('examBar').hidden=true;toast(e.message,true);showMapel().catch(error)}else toast(e.message,true)}
+on('loginForm',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{localStorage.setItem('cbt:storage-test','1');localStorage.removeItem('cbt:storage-test');setSession(await api('loginSiswa',{nis:$('nis').value.trim()}));await enter()}catch(e){error(e)}finally{button.disabled=false}},'submit');
 async function enter(){profile=await api('profileSiswa');$('login').hidden=true;$('content').hidden=false;const active=sessionStorage.getItem('cbt:active');if(active){try{await start(active);return}catch(e){if(e.code==='NETWORK'||e.code==='BUSY')throw e;sessionStorage.removeItem('cbt:active');if(e.code==='AUTH')throw e}}await showMapel()}
 async function showMapel(){
   stopTimers();attempt=null;$('examBar').hidden=true;$('login').hidden=true;$('content').hidden=false;
@@ -203,7 +204,7 @@ async function showMapel(){
     return '<article class="mapel-card"><div><h3 style="margin:0">'+esc(m.Nama_Mapel)+'</h3><p class="muted">'+esc(m.Durasi_Menit)+' menit · '+esc(m.Jumlah_Soal)+' soal</p><span class="badge '+(status==='Siap'||status==='Selesai'?'good':status==='Mengerjakan'?'warn':'')+'">'+esc(status==='Siap'?'Aktif':status)+'</span><p class="muted">'+esc(info)+'</p></div><button data-mapel="'+i+'" '+(allowed?'':'class="secondary" disabled')+'>'+esc(button)+'</button></article>';
   }).join('')+'</div>':'<div class="empty">Belum ada mata pelajaran untuk kelas Anda.</div>')+'</div>';
 
-on('refresh',()=>showMapel().catch(error));on('logout',async()=>{try{await api('logout')}catch(e){}sessionStorage.removeItem('cbt:active');loginScreen()});
+on('refresh',()=>showMapel().catch(error));on('logout',async()=>{if(!confirm('Jika keluar, Anda hanya dapat login lagi setelah guru atau admin me-reset login. Lanjutkan?'))return;try{await api('logout');sessionStorage.removeItem('cbt:active');loginScreen()}catch(e){error(e)}});
 $('content').querySelectorAll('[data-mapel]').forEach(b=>b.onclick=()=>{const m=list[+b.dataset.mapel];if(m.Bisa_Dikerjakan===true)summary(m)});
 }
 function summary(m){
