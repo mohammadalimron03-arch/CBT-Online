@@ -152,14 +152,38 @@ dialog::backdrop{background:rgba(3,20,62,.64);-webkit-backdrop-filter:blur(7px);
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 
+.question,.option span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.exam-layout>*,fieldset{min-width:0;max-width:100%}
+.exam-media{display:block;white-space:normal;margin:10px 0;max-width:100%;min-width:0}
+.exam-image{display:block;width:auto;max-width:100%;max-height:55vh;object-fit:contain;border-radius:12px;background:#fff;margin:0 0 8px}
+.media-zoom,.media-retry{font-size:13px;padding:8px 12px;min-height:44px}
+.media-wait{display:block;font-size:13px;color:var(--muted)}
+.option-wrap{margin:0 0 10px}.option-wrap .option{margin:0}.option-wrap .exam-media{padding-left:32px}
+#imageZoom{max-width:96vw;width:min(1000px,96vw);max-height:92vh;overflow:auto;border:1px solid #fff;background:#e5f4ff;color:#102747;border-radius:16px;padding:14px}
+#imageZoom::backdrop{background:rgba(0,15,40,.80)}#imageZoom img{display:block;max-width:none;width:auto;max-height:none;min-width:min(100%,640px);object-fit:contain;margin:12px auto}
+#imageZoom .zoom-scroll{overflow:auto;max-height:76vh}
+
+/* CBT 1.5.1 — teks Arab/Indonesia. Arah UI dan nomor soal tetap LTR. */
+.bidi-line{display:block;min-width:0;max-width:100%;min-height:1em;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate;text-align:start;line-height:1.7}
+.bidi-line.arabic-line{font-family:"Noto Naskh Arabic","Noto Sans Arabic","Traditional Arabic",Tahoma,Arial,sans-serif;font-size:1.13em;line-height:1.95;letter-spacing:normal}
+.option{direction:ltr;gap:9px}.option-letter{flex:0 0 auto;unicode-bidi:isolate;line-height:1.7}.option-text{flex:1;min-width:0}.option-text .bidi-line{font-weight:500}.option-text .arabic-line{font-size:1.22em}
 </style></head><body>
 
 <header><div class="brand"><div class="mark"><span id="fallback">CBT</span><img id="logo" alt="Logo lembaga" hidden></div><div class="brandname"><strong id="institution">UJIAN ONLINE</strong><small>Portal Siswa</small></div><div class="clock" id="clock"></div></div><div class="exam-bar" id="examBar" hidden><div><strong id="examMapel"></strong><small id="examClass"></small></div><div id="timer" class="timer" aria-label="Sisa waktu">00:00</div></div></header>
 <main><section class="card login" id="login"><div class="intro"><h1>Login peserta ujian</h1><p class="muted">Masukkan NIS Anda. Login hanya dapat dilakukan satu kali sampai direset oleh guru atau admin.</p></div><div class="setup" id="setupNote" hidden>API belum dikonfigurasi. Hubungi administrator.</div><form id="loginForm"><div class="field"><label for="nis">NIS</label><input id="nis" autocomplete="username" required></div><button class="full">Masuk</button></form></section><section id="content" hidden></section></main>
+<dialog id="imageZoom"><div class="actions"><button type="button" id="closeZoom">Tutup gambar</button><strong id="zoomTimer" aria-label="Sisa waktu"></strong></div><div class="zoom-scroll"><img id="zoomImage" alt="Gambar soal"></div></dialog>
 <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// RTL per baris: isi tetap utuh, penanda A–E tetap terpisah dan LTR.
+function bidiText(v){
+  return String(v??'').split(/\r\n|\r|\n/).map(line=>{
+    const firstLetter=line.match(/\p{L}/u)?.[0]||'';
+    const rtl=/\p{Script=Arabic}/u.test(firstLetter);
+    return '<span dir="auto" class="bidi-line'+(rtl?' arabic-line':'')+'"'+(rtl?' lang="ar"':'')+'>'+esc(line)+'</span>';
+  }).join('');
+}
 const letters=['A','B','C','D','E'];
 const configured=()=>/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL);
 let noticeTimer;
@@ -215,7 +239,7 @@ on('back',()=>showMapel().catch(error));on('start',async()=>{if(starting)return;
 function syncClock(serverTime){serverBase=Number(serverTime);perfBase=performance.now()}
 function remaining(){return Math.max(0,Math.ceil((Number(attempt.deadline)-serverBase-(performance.now()-perfBase))/1000))}
 async function start(mapel){
-const r=await api('startUjian',{mapel});attempt=r;answers={...r.jawaban};pending={};index=0;submitting=false;saving=null;autoRetry=0;saveMessage='Jawaban tersimpan di server';
+const r=await api('startUjian',{mapel,mediaVersion:1});attempt=r;answers={...r.jawaban};pending={};index=0;submitting=false;saving=null;autoRetry=0;saveMessage='Jawaban tersimpan di server';
 const draft=restoreDraft(r.id),ids=new Set(r.soal.map(q=>String(q.ID_Soal)));
 for(const [key,value] of Object.entries(draft)){if(ids.has(key)&&[...letters,''].includes(value)){pending[key]=value;if(value==='')delete answers[key];else answers[key]=value}}
 if(Object.keys(pending).length)saveMessage='Memulihkan jawaban lokal...';
@@ -229,16 +253,58 @@ try{const r=await api('examStatus',{id});if(!attempt||attempt.id!==id)return;if(
 catch(e){if(attempt&&attempt.id===id&&['AUTH','ATTEMPT'].includes(e.code))error(e)}
 finally{if(statusChecking===id)statusChecking=null}
 }
-function tick(){if(!attempt)return;const seconds=remaining(),m=Math.floor(seconds/60),s=seconds%60;$('timer').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');$('timer').classList.toggle('warning',seconds<60);
+function tick(){if(!attempt)return;const seconds=remaining(),m=Math.floor(seconds/60),s=seconds%60;$('timer').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');$('timer').classList.toggle('warning',seconds<60);$('zoomTimer').textContent=$('timer').textContent;
 if(seconds===0){lockExam();if(!submitting&&Date.now()>=autoRetry)submit(true)}
 }
 function lockExam(){const c=$('content');c.classList.add('exam-locked');c.querySelectorAll('input[name="answer"],#clear,#finish').forEach(el=>el.disabled=true)}
+const studentMediaFields=['Gambar',...letters.map(k=>'Gambar_'+k)];
+const validStudentImage=v=>/^https:\/\/[^\s<>"']+$/.test(String(v||''))||/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(v||''));
+const mediaCache=new Map(),mediaPending=new Map();
+let mediaAttempt='';
+function examImage(ref,alt){
+  if(!ref)return '';
+  return '<span class="exam-media" data-media="'+esc(ref)+'" data-alt="'+esc(alt)+'"><span class="media-wait">Memuat gambar…</span></span>';
+}
+function mountExamImages(q){
+  if(mediaAttempt!==attempt.id){mediaAttempt=attempt.id;mediaCache.clear();mediaPending.clear()}
+  const id=attempt.id;
+  const nodes=[...$('content').querySelectorAll('[data-media]')];
+  function mount(node,src){
+    if(!validStudentImage(src)){failed(node);return}
+    node.innerHTML='<img class="exam-image" src="'+esc(src)+'" alt="'+esc(node.dataset.alt)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer"><button type="button" class="secondary media-zoom">Perbesar gambar</button>';
+    const img=node.querySelector('img'),btn=node.querySelector('button');
+    img.onerror=()=>failed(node);
+    btn.onclick=event=>{event.preventDefault();event.stopPropagation();$('zoomImage').src=src;$('zoomImage').alt=node.dataset.alt;$('imageZoom').showModal()};
+  }
+  function failed(node){
+    node.innerHTML='<span class="media-wait">Gambar belum berhasil dimuat.</span> <button class="secondary media-retry" type="button">Coba lagi</button>';
+    node.querySelector('button').onclick=e=>{e.preventDefault();e.stopPropagation();mediaCache.delete(node.dataset.media);mountExamImages(q)};
+  }
+  const missing=nodes.filter(n=>n.dataset.media.startsWith('img:')&&!mediaCache.has(n.dataset.media));
+  for(const n of nodes){
+    const ref=n.dataset.media;
+    if(mediaCache.has(ref))mount(n,mediaCache.get(ref));else if(!ref.startsWith('img:'))mount(n,ref);
+  }
+  if(!missing.length)return;
+  let request=mediaPending.get(q.ID_Soal);
+  if(!request){
+    request=api('studentMedia',{id,soal:q.ID_Soal});mediaPending.set(q.ID_Soal,request);
+    request.finally(()=>{if(mediaPending.get(q.ID_Soal)===request)mediaPending.delete(q.ID_Soal)}).catch(()=>{});
+  }
+  request.then(images=>{
+    if(!attempt||attempt.id!==id)return;
+    Object.entries(images).forEach(([ref,src])=>{if(validStudentImage(src))mediaCache.set(ref,src)});
+    missing.forEach(n=>mount(n,mediaCache.get(n.dataset.media)));
+  }).catch(()=>{if(attempt?.id===id)missing.forEach(failed)});
+}
+on('closeZoom',()=>{$('imageZoom').close();$('zoomImage').removeAttribute('src')});
 function renderExam(){
 if(!attempt)return;const q=attempt.soal[index],count=Object.keys(answers).length,total=attempt.soal.length;
-$('content').classList.remove('exam-locked');$('content').innerHTML='<div class="exam-layout"><section class="card"><div class="muted">Soal '+(index+1)+' dari '+total+'</div><h2 class="question">'+esc(q.Pertanyaan)+'</h2><fieldset style="border:0;padding:0;margin:0"><legend class="muted">Pilih satu jawaban yang paling tepat</legend>'+letters.map(k=>'<label class="option '+(answers[q.ID_Soal]===k?'selected':'')+'"><input type="radio" name="answer" value="'+k+'" '+(answers[q.ID_Soal]===k?'checked':'')+'><span><b>'+k+'.</b> '+esc(q[k])+'</span></label>').join('')+'</fieldset><button class="secondary" id="clear" '+(!answers[q.ID_Soal]?'disabled':'')+'>Kosongkan jawaban</button><div class="actions stretch" style="margin-top:18px"><button id="prev" class="secondary" '+(index===0?'disabled':'')+'>Sebelumnya</button><button id="next" '+(index===total-1?'disabled':'')+'>Berikutnya</button></div></section><aside class="card"><h2>Navigasi soal</h2><p class="muted">'+count+' dari '+total+' terjawab</p><div class="progress"><div style="width:'+Math.round(count/total*100)+'%"></div></div><div class="numbers">'+attempt.soal.map((item,i)=>'<button data-index="'+i+'" class="'+(answers[item.ID_Soal]?'answered ':'')+(i===index?'active':'')+'" aria-label="Soal '+(i+1)+(answers[item.ID_Soal]?', terjawab':', belum dijawab')+'">'+(i+1)+'</button>').join('')+'</div><p class="muted">Hijau = sudah dijawab · Bingkai = soal saat ini</p><p class="save-status" id="saveStatus" role="status">'+esc(saveMessage)+'</p><button id="finish" class="full">Selesai ujian</button></aside></div>';
+$('content').classList.remove('exam-locked');$('content').innerHTML='<div class="exam-layout"><section class="card"><div class="muted">Soal '+(index+1)+' dari '+total+'</div><h2 class="question">'+bidiText(q.Pertanyaan)+'</h2>'+examImage(q.Gambar,'Gambar soal '+(index+1))+'<fieldset style="border:0;padding:0;margin:0"><legend class="muted">Pilih satu jawaban yang paling tepat</legend>'+letters.map(k=>'<div class="option-wrap"><label class="option '+(answers[q.ID_Soal]===k?'selected':'')+'"><input type="radio" name="answer" value="'+k+'" '+(answers[q.ID_Soal]===k?'checked':'')+'><b class="option-letter" dir="ltr">'+k+'.</b><span class="option-text">'+bidiText(q[k])+'</span></label>'+examImage(q['Gambar_'+k],'Gambar pilihan '+k)+'</div>').join('')+'</fieldset><button class="secondary" id="clear" '+(!answers[q.ID_Soal]?'disabled':'')+'>Kosongkan jawaban</button><div class="actions stretch" style="margin-top:18px"><button id="prev" class="secondary" '+(index===0?'disabled':'')+'>Sebelumnya</button><button id="next" '+(index===total-1?'disabled':'')+'>Berikutnya</button></div></section><aside class="card"><h2>Navigasi soal</h2><p class="muted">'+count+' dari '+total+' terjawab</p><div class="progress"><div style="width:'+Math.round(count/total*100)+'%"></div></div><div class="numbers">'+attempt.soal.map((item,i)=>'<button data-index="'+i+'" class="'+(answers[item.ID_Soal]?'answered ':'')+(i===index?'active':'')+'" aria-label="Soal '+(i+1)+(answers[item.ID_Soal]?', terjawab':', belum dijawab')+'">'+(i+1)+'</button>').join('')+'</div><p class="muted">Hijau = sudah dijawab · Bingkai = soal saat ini</p><p class="save-status" id="saveStatus" role="status">'+esc(saveMessage)+'</p><button id="finish" class="full">Selesai ujian</button></aside></div>';
+mountExamImages(q);
 function choose(v){if(remaining()===0||submitting)return;if(v)answers[q.ID_Soal]=v;else delete answers[q.ID_Soal];pending[q.ID_Soal]=v;saveMessage='Menunggu penyimpanan…';storeDraft();renderExam();save()}
 $('content').querySelectorAll('[name="answer"]').forEach(b=>b.onchange=()=>choose(b.value));on('clear',()=>choose(''));
-on('prev',()=>{if(index>0){index--;renderExam()}});on('next',()=>{if(index<total-1){index++;renderExam()}});
+on('prev',()=>{if(index>0){index--;renderExam();window.scrollTo({top:0,behavior:'instant'})}});on('next',()=>{if(index<total-1){index++;renderExam();window.scrollTo({top:0,behavior:'instant'})}});
 $('content').querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>{index=+b.dataset.index;renderExam();window.scrollTo({top:0,behavior:'instant'})});on('finish',()=>submit(false));if(remaining()===0||submitting)lockExam()
 }
 function setSaveStatus(msg){saveMessage=msg;if($('saveStatus'))$('saveStatus').textContent=msg}

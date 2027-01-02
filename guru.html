@@ -149,6 +149,16 @@ dialog::backdrop{background:rgba(3,20,62,.64);-webkit-backdrop-filter:blur(7px);
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 
+.media-preview{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:8px 0;background:#fff}
+.media-panel{border:1px solid rgba(255,255,255,.75);padding:12px;border-radius:12px;min-width:0}
+.media-panel summary,.import-preview summary{cursor:pointer;font-weight:700;padding:8px 0}
+.media-panel input{width:100%;min-width:0}.media-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.import-preview{max-height:45vh;overflow:auto;margin:12px 0}.import-preview details{padding:8px;border-bottom:1px solid #7598b8}
+
+/* CBT 1.5.1 — teks Arab/Indonesia. Arah UI dan nomor soal tetap LTR. */
+.bidi-line{display:block;min-width:0;max-width:100%;min-height:1em;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate;text-align:start;line-height:1.7}
+.bidi-line.arabic-line{font-family:"Noto Naskh Arabic","Noto Sans Arabic","Traditional Arabic",Tahoma,Arial,sans-serif;font-size:1.13em;line-height:1.95;letter-spacing:normal}
+.bidi-input{text-align:start;unicode-bidi:plaintext;line-height:1.8}.preview-option{display:flex;direction:ltr;gap:8px;align-items:flex-start}.preview-option>span{flex:1;min-width:0}.preview-option>b{flex:0 0 auto;line-height:1.7}
 </style></head><body>
 <header><div class="brand"><div class="mark"><span id="fallback">CBT</span><img id="logo" alt="Logo lembaga" hidden></div><div class="brandname"><strong id="institution">UJIAN ONLINE</strong><small>Portal Guru</small></div><div class="clock" id="clock"></div></div><nav id="nav" aria-label="Menu guru" hidden></nav></header>
 <main>
@@ -158,6 +168,14 @@ dialog::backdrop{background:rgba(3,20,62,.64);-webkit-backdrop-filter:blur(7px);
 <script>
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// RTL per baris: isi tetap utuh, penanda A–E tetap terpisah dan LTR.
+function bidiText(v){
+  return String(v??'').split(/\r\n|\r|\n/).map(line=>{
+    const firstLetter=line.match(/\p{L}/u)?.[0]||'';
+    const rtl=/\p{Script=Arabic}/u.test(firstLetter);
+    return '<span dir="auto" class="bidi-line'+(rtl?' arabic-line':'')+'"'+(rtl?' lang="ar"':'')+'>'+esc(line)+'</span>';
+  }).join('');
+}
 const letters=['A','B','C','D','E'];
 const configured=()=>/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL);
 let noticeTimer;
@@ -219,6 +237,7 @@ function filtered(){return data[current].filter(r=>(!kelas||String(r.Kelas)===ke
 function status(v){return '<span class="badge '+(['Aktif','Selesai','Tidak'].includes(v)?'good':v==='Mengerjakan'?'warn':'')+'">'+esc(v)+'</span>'}
 function displayValue(r,k,i){
   const v=r[k];
+  if(k==='Pertanyaan'||letters.includes(k))return bidiText(v)+(r[k==='Pertanyaan'?'Gambar':'Gambar_'+k]?' <span class="badge">Gambar</span>':'');
   if(k==='PIN')return '<span aria-label="PIN disembunyikan" title="PIN asli tidak disimpan">••••</span>';
   if(k==='Mode_Acak'){
     const modes=[['none','Tidak diacak'],['soal','Acak urutan soal'],['jawaban','Acak pilihan jawaban'],['keduanya','Acak soal dan jawaban']];
@@ -290,6 +309,176 @@ function retakeEditor(student,scope='',givenChoices=null){
     $('editor').close();await refresh();
   })},'submit');
 }
+const mediaFields=['Gambar',...letters.map(k=>'Gambar_'+k)];
+const mediaColumns=['Pertanyaan',...letters,'Kunci',...mediaFields];
+const imageURL=v=>/^https:\/\/[^\s<>"']+$/.test(String(v||''));
+const imageData=v=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(v||''));
+const imageRef=v=>/^img:[a-f0-9-]{36}$/i.test(String(v||''));
+function imagePreview(src,alt='Pratinjau gambar'){
+  return imageURL(src)||imageData(src)?'<img class="media-preview" src="'+esc(src)+'" alt="'+esc(alt)+'" loading="lazy" referrerpolicy="no-referrer">':'';
+}
+async function compressImage(file){
+  if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>12000000)throw new Error('Gunakan gambar PNG, JPG atau WebP, maksimal 12 MB.');
+  const image=await createImageBitmap(file);const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  try{
+    let scale=Math.min(1,1400/Math.max(image.width,image.height));
+    for(let i=0;i<10;i++){
+      canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      const out=canvas.toDataURL('image/jpeg',Math.max(.60,.90-i*.05));
+      if(out.length<=160000)return out;
+      scale*=.82;
+    }
+    throw new Error('Gambar terlalu kompleks. Kecilkan gambar terlebih dahulu.');
+  }finally{image.close()}
+}
+async function uploadMediaRows(rows,mid,progress=()=>{}){
+  const unique=[...new Set(rows.flatMap(row=>row.slice(7)).filter(imageData))], refs=new Map();
+  for(let i=0;i<unique.length;){
+    const batch=[];let size=0;
+    while(i<unique.length&&batch.length<20&&size+unique[i].length<=1700000){batch.push(unique[i]);size+=unique[i++].length}
+    if(!batch.length)throw new Error('Gambar terlalu besar.');
+    progress('Mengunggah gambar '+(i-batch.length+1)+'–'+i+' dari '+unique.length+'…');
+    const ids=await api('uploadMedia',{mapel:mid,images:batch});
+    batch.forEach((v,j)=>refs.set(v,ids[j]));
+  }
+  return rows.map(row=>row.map((v,i)=>i>=7&&refs.has(v)?refs.get(v):v));
+}
+function validateImportRows(rows){
+  if(!rows.length||rows.length>150)throw new Error('Paket harus berisi 1–150 soal.');
+  const normalized=rows.map((row,i)=>{
+    if(row.length<7||row.length>13)throw new Error('Baris '+(i+1)+': harus memiliki 7–13 kolom.');
+    const r=Array.from({length:13},(_,j)=>String(row[j]??'').trim());
+    if(!/^[A-E]$/i.test(r[6]))throw new Error('Baris '+(i+1)+': kunci harus A–E.');
+    r[6]=r[6].toUpperCase();
+    for(let j=0;j<6;j++){
+      if(!r[j]&&!r[7+j])throw new Error('Baris '+(i+1)+': '+mediaColumns[j]+' kosong.');
+      if(r[j].length>(j===0?4000:1500))throw new Error('Baris '+(i+1)+': '+mediaColumns[j]+' terlalu panjang.');
+      const v=r[7+j];if(v&&!(imageURL(v)&&v.length<=2000)&&!(imageData(v)&&v.length<=160000))throw new Error('Baris '+(i+1)+': URL/format gambar tidak valid.');
+    }
+    return r;
+  });
+  if(normalized.reduce((n,row)=>n+row.slice(7).filter(imageData).reduce((a,v)=>a+v.length,0),0)>30000000)throw new Error('Total gambar setelah kompresi terlalu besar (maks. 30 MB data). Kurangi ukuran/jumlah gambar.');
+  // Perkiraan ukuran metadata; server melakukan validasi final sebelum mengganti soal lama.
+  if(JSON.stringify(normalized.map(r=>r.map((v,j)=>j>=7&&imageData(v)?'img:'+'0'.repeat(36):v))).length>145000)throw new Error('Paket teks terlalu besar. Bagi menjadi paket ujian yang lebih kecil.');
+  return normalized;
+}
+function csvRows(text,delimiter){
+  text=String(text||'').replace(/^\uFEFF/,'').trim();
+  if(delimiter==='auto')delimiter=['|',',',';'].find(d=>{try{const n=parseDelimited(text,d)[0]?.length;return n>=7&&n<=13}catch{return false}})||',';
+  return normalizeSheetRows(parseDelimited(text,delimiter));
+}
+function normalizeSheetRows(rows){
+  const clean=rows.filter(r=>r.some(v=>String(v??'').trim()));
+  if(!clean.length)return [];
+  const first=clean[0].map(v=>String(v??'').trim().toLowerCase().replace(/\s+/g,'_'));
+  if(first.includes('pertanyaan')){
+    const indices=mediaColumns.map(k=>first.indexOf(k.toLowerCase()));
+    if(indices.slice(0,7).some(i=>i<0))throw new Error('Header wajib berisi Pertanyaan, A, B, C, D, E, Kunci.');
+    return clean.slice(1).map(row=>indices.map(i=>i>=0?row[i]??'':''));
+  }
+  return clean.map(r=>{while(r.length>7&&!String(r.at(-1)??'').trim())r.pop();return r});
+}
+// Pembaca XLSX (ZIP + OOXML) lokal: tidak mengirim file ke pihak ketiga.
+async function readXlsx(file){
+  if(file.size>25000000)throw new Error('File Excel maksimal 25 MB.');
+  const bytes=new Uint8Array(await file.arrayBuffer()), dv=new DataView(bytes.buffer);
+  let end=-1;
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(dv.getUint32(i,true)===0x06054b50&&i+22+dv.getUint16(i+20,true)===bytes.length){end=i;break}
+  if(end<0)throw new Error('File bukan XLSX yang valid.');
+  const count=dv.getUint16(end+10,true),entries=new Map();let pos=dv.getUint32(end+16,true),total=0;
+  if(count>5000)throw new Error('File Excel terlalu kompleks.');
+  for(let i=0;i<count;i++){
+    if(pos+46>bytes.length||dv.getUint32(pos,true)!==0x02014b50)throw new Error('ZIP Excel rusak.');
+    const flags=dv.getUint16(pos+8,true),method=dv.getUint16(pos+10,true),packed=dv.getUint32(pos+20,true),size=dv.getUint32(pos+24,true),nl=dv.getUint16(pos+28,true),el=dv.getUint16(pos+30,true),cl=dv.getUint16(pos+32,true),offset=dv.getUint32(pos+42,true);
+    const name=new TextDecoder().decode(bytes.subarray(pos+46,pos+46+nl));pos+=46+nl+el+cl;total+=size;
+    if(flags&1||total>100000000||size>25000000)throw new Error('File Excel terenkripsi atau terlalu besar.');
+    entries.set(name,{method,packed,size,offset});
+  }
+  async function unzip(name){
+    const e=entries.get(name);if(!e)throw new Error('Bagian Excel tidak ditemukan: '+name);
+    const o=e.offset;
+    if(o+30>bytes.length||dv.getUint32(o,true)!==0x04034b50)throw new Error('ZIP Excel rusak.');
+    const start=o+30+dv.getUint16(o+26,true)+dv.getUint16(o+28,true);
+    if(start+e.packed>bytes.length)throw new Error('ZIP Excel rusak.');
+    const raw=bytes.subarray(start,start+e.packed);
+    if(e.method===0){if(raw.length!==e.size)throw new Error('Ukuran ZIP tidak valid.');return raw}
+    if(e.method!==8)throw new Error('Metode kompresi Excel tidak didukung.');
+    const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    let len=0,chunks=[];
+    for(;;){const {value,done}=await reader.read();if(done)break;len+=value.length;if(len>e.size){await reader.cancel();throw new Error('Ukuran ZIP tidak valid.')}chunks.push(value)}
+    if(len!==e.size)throw new Error('Ukuran ZIP tidak valid.');
+    const out=new Uint8Array(len);let off=0;for(const chunk of chunks){out.set(chunk,off);off+=chunk.length}return out;
+  }
+  async function xml(name){
+    const d=new DOMParser().parseFromString(new TextDecoder().decode(await unzip(name)),'application/xml');
+    if(d.getElementsByTagName('parsererror').length)throw new Error('XML Excel rusak.');
+    return d;
+  }
+  const all=(el,name)=>[...el.getElementsByTagNameNS('*',name)];
+  const first=(el,name)=>all(el,name)[0];
+  const rid=(el,local='id')=>[...el.attributes].find(a=>a.localName===local&&a.namespaceURI?.includes('relationships'))?.value;
+  const resolve=(base,target)=>{
+    const parts=target.startsWith('/')?[]:base.split('/').slice(0,-1);
+    for(const p of target.split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}
+    return parts.join('/');
+  };
+  async function rels(path){
+    const name=path.replace(/([^/]+)$/,'_rels/$1.rels');if(!entries.has(name))return new Map();
+    return new Map(all(await xml(name),'Relationship').filter(r=>r.getAttribute('TargetMode')!=='External').map(r=>[r.getAttribute('Id'),resolve(path,r.getAttribute('Target'))]));
+  }
+  const book='xl/workbook.xml',workbook=await xml(book),links=await rels(book),sheet=first(workbook,'sheet');
+  if(!sheet)throw new Error('Workbook kosong.');
+  const sheetPath=links.get(rid(sheet));if(!sheetPath)throw new Error('Worksheet pertama tidak ditemukan.');
+  const doc=await xml(sheetPath),sheetLinks=await rels(sheetPath);
+  if(entries.has('xl/richData/rdrichvalue.xml')||entries.has('xl/cellimages.xml'))throw new Error('Gambar dalam sel (Place in Cell) belum didukung. Ubah menjadi gambar di atas sel (Place over Cells) atau gunakan URL.');
+  const shared=entries.has('xl/sharedStrings.xml')?all(await xml('xl/sharedStrings.xml'),'si').map(e=>all(e,'t').map(t=>t.textContent).join('')):[];
+  const rows=new Map();
+  const rowAt=n=>{if(!rows.has(n))rows.set(n,[]);return rows.get(n)};
+  const colNum=a=>[...a].reduce((n,x)=>n*26+x.charCodeAt(0)-64,0)-1;
+  for(const c of all(doc,'c')){
+    const m=/^([A-Z]+)(\d+)$/.exec(c.getAttribute('r')||'');if(!m)continue;
+    const row=+m[2]-1,col=colNum(m[1]);if(col>100||row>10000)continue;
+    const t=c.getAttribute('t'),v=first(c,'v')?.textContent??'';
+    const value=t==='s'?shared[+v]??'':t==='inlineStr'?all(c,'t').map(t=>t.textContent).join(''):v;
+    if(value!=='')rowAt(row)[col]=value;
+  }
+  const headerRow=[...rows.keys()].sort((a,b)=>a-b).find(n=>rows.get(n).some(v=>String(v).trim()));
+  const header=(rows.get(headerRow)||[]).map(v=>String(v??'').trim().toLowerCase().replace(/\s+/g,'_'));
+  const hasHeader=header.includes('pertanyaan'), mappedColumns=hasHeader?mediaColumns.map(k=>header.indexOf(k.toLowerCase())):mediaColumns.map((_,i)=>i);
+  if(mappedColumns.slice(0,7).some(i=>i<0))throw new Error('Header Excel tidak lengkap.');
+  // Anchor gambar mengikuti sel kiri atas. Satu gambar untuk setiap pertanyaan/pilihan.
+  const pictures=new Map();
+  for(const drawing of all(doc,'drawing')){
+    const dp=sheetLinks.get(rid(drawing));if(!dp)throw new Error('Relasi gambar Excel tidak ditemukan.');
+    const d=await xml(dp),dr=await rels(dp);
+    for(const anchor of [...all(d,'oneCellAnchor'),...all(d,'twoCellAnchor'),...all(d,'absoluteAnchor')]){
+      const pic=first(anchor,'pic');if(!pic)continue;
+      const from=first(anchor,'from'), rn=Number(first(from||anchor,'row')?.textContent),cn=Number(first(from||anchor,'col')?.textContent);
+      if(!from||!Number.isInteger(rn)||!Number.isInteger(cn)||rn<0||rn>10000)throw new Error('Posisi gambar Excel tidak dapat dibaca.');
+      if(hasHeader&&rn<=headerRow)continue;
+      const keyIndex=mappedColumns.indexOf(cn),index=keyIndex>=7?keyIndex:keyIndex>=0&&keyIndex<=5?7+keyIndex:-1;
+      if(index<7)throw new Error('Gambar baris '+(rn+1)+' harus berada pada kolom Pertanyaan, A–E atau Gambar.');
+      const ref=rid(first(pic,'blip'),'embed'), imagePath=dr.get(ref);
+      if(!imagePath)throw new Error('Gambar Excel harus tertanam, bukan tautan eksternal.');
+      const ext=imagePath.split('.').pop().toLowerCase(),mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[ext];
+      if(!mime)throw new Error('Gambar Excel harus PNG/JPG/WebP.');
+      const key=rn+':'+index;if(pictures.has(key))throw new Error('Lebih dari satu gambar pada sel yang sama, baris '+(rn+1)+'.');
+      pictures.set(key,await compressImage(new Blob([await unzip(imagePath)],{type:mime})));rowAt(rn);
+    }
+  }
+  if(all(doc,'legacyDrawing').length)throw new Error('Gambar Excel format lama belum didukung. Simpan ulang sebagai XLSX dengan gambar di atas sel.');
+  const result=[];
+  for(const rn of [...rows.keys()].sort((a,b)=>a-b)){
+    if(hasHeader&&rn<=headerRow)continue;
+    const row=rows.get(rn);const item=mappedColumns.map(i=>i>=0?row[i]??'':'');
+    for(let i=7;i<13;i++){
+      const image=pictures.get(rn+':'+i);if(image){if(item[i])throw new Error('Baris '+(rn+1)+': jangan gunakan URL dan gambar tertanam pada kolom gambar yang sama.');item[i]=image}
+    }
+    if(item.some(v=>String(v).trim()))result.push(item);
+  }
+  return validateImportRows(result);
+}
 function editor(t,r={}){
   const old=r[idKey[t]];
   const controls=fields[t].filter(k=>!(t==='Guru'&&old&&k==='Password')).map(k=>{
@@ -297,34 +486,93 @@ function editor(t,r={}){
     if(k==='ID_Mapel')html='<select name="'+k+'" required>'+options(mapelList(''),r[k]||mapel,'Pilih mapel dan kelas')+'</select>';
     else if(k==='Kunci')html='<select name="Kunci" required>'+options(letters.map(v=>[v,v]),r[k],'Pilih kunci')+'</select>';
     else if(k==='Tampilkan_Ujian')html='<select name="'+k+'"><option value="Nonaktif">Tidak (Nonaktif)</option><option value="Aktif" '+(value==='Aktif'?'selected':'')+'>Kerjakan (Aktif)</option></select>';
-    else if(k==='Pertanyaan'||letters.includes(k))html='<textarea rows="'+(k==='Pertanyaan'?4:2)+'" name="'+k+'" maxlength="'+(k==='Pertanyaan'?1500:600)+'" required>'+esc(value)+'</textarea>';
+    else if(k==='Pertanyaan'||letters.includes(k))html='<textarea dir="auto" class="bidi-input" rows="'+(k==='Pertanyaan'?4:2)+'" name="'+k+'" maxlength="'+(k==='Pertanyaan'?4000:1500)+'">'+esc(value)+'</textarea>';
     else if(k==='Password')html='<input name="Password" type="password" autocomplete="new-password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" '+(old?'placeholder="Kosongkan jika PIN tidak diubah"':'required')+'>';
     else if(k==='Durasi_Menit')html='<input name="'+k+'" type="number" min="1" max="300" required value="'+esc(value||60)+'">';
     else html='<input name="'+k+'" value="'+esc(value)+'" '+('required maxlength="'+(k==='NIS'?40:120)+'"')+' '+(k==='NIS'&&old?'readonly':'')+'>';
-    return '<label class="field '+(k==='Pertanyaan'?'wide':'')+'">'+esc(labels[k]||k)+' '+html+'</label>'
+    const media=k==='Pertanyaan'?'Gambar':letters.includes(k)?'Gambar_'+k:null;
+    return '<div class="field '+(k==='Pertanyaan'?'wide':'')+'"><label>'+esc(labels[k]||k)+' '+html+'</label>'+(t==='Soal'&&media?'<details class="media-panel" '+(r[media]?'open':'')+'><summary>Gambar '+esc(k)+' (opsional)</summary><label>URL HTTPS<input id="url_'+media+'" type="url" value="'+esc(imageURL(r[media])?r[media]:'')+'" placeholder="https://..."></label><label>Upload PNG/JPG/WebP<input id="file_'+media+'" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="prev_'+media+'">'+imagePreview(r[media])+(imageRef(r[media])?'<small>Gambar tersimpan</small>':'')+'</div><button id="remove_'+media+'" type="button" class="secondary">Hapus gambar</button></details>':'')+'</div>'
   }).join('');
   $('editor').innerHTML='<h2>'+(old?'Edit':'Tambah')+' '+navs.find(n=>n[0]===t)[1]+'</h2><form id="editForm"><div class="formgrid">'+controls+'</div><div class="actions stretch"><button>Simpan data</button><button id="cancel" type="button" class="secondary">Batal</button></div></form>';
-  $('editor').showModal();on('cancel',()=>$('editor').close());on('editForm',e=>{e.preventDefault();run(async()=>{const record=Object.fromEntries(new FormData(e.target));if(old)record._original=old;await api('save',{table:t,record});$('editor').close();await refresh();toast('Data disimpan')})},'submit')
+  $('editor').showModal();
+  const mediaState=Object.fromEntries(mediaFields.map(k=>[k,r[k]||'']));let loading=0;
+  if(t==='Soal'){
+    const refreshPreview=(k,src=mediaState[k])=>{$('prev_'+k).innerHTML=imagePreview(src)+(imageRef(src)?'<small>Gambar tersimpan</small>':'')};
+    for(const k of mediaFields){
+      on('url_'+k,e=>{mediaState[k]=e.target.value.trim();$('file_'+k).value='';refreshPreview(k)},'input');
+      on('file_'+k,async e=>{const file=e.target.files[0];if(!file)return;loading++;try{const src=await compressImage(file);if(e.target.files[0]!==file)return;mediaState[k]=src;$('url_'+k).value='';refreshPreview(k)}catch(err){toast(err.message,true);e.target.value=''}finally{loading--}},'change');
+      on('remove_'+k,()=>{mediaState[k]='';$('url_'+k).value='';$('file_'+k).value='';refreshPreview(k)});
+    }
+    const refs=Object.values(mediaState).filter(imageRef);
+    if(refs.length)api('teacherMedia',{mapel:r.ID_Mapel,refs}).then(images=>{for(const k of mediaFields)if(images[mediaState[k]])refreshPreview(k,images[mediaState[k]])}).catch(e=>toast(e.message,true));
+  }
+  on('cancel',()=>$('editor').close());on('editForm',e=>{e.preventDefault();run(async()=>{
+    const record=Object.fromEntries(new FormData(e.target));if(old)record._original=old;
+    if(t==='Soal'){
+      if(loading)throw new Error('Tunggu gambar selesai diproses.');
+      if(old&&String(r.ID_Mapel)!==String(record.ID_Mapel)&&Object.values(mediaState).some(imageRef))throw new Error('Untuk memindahkan soal, hapus lalu unggah ulang gambar tersimpan.');
+      for(const [i,k] of mediaFields.entries()){
+        const v=mediaState[k];if(v&&!imageURL(v)&&!imageData(v)&&!imageRef(v))throw new Error('Gunakan URL HTTPS atau upload gambar.');
+        if(!String(record[mediaColumns[i]]||'').trim()&&!v)throw new Error(mediaColumns[i]+' wajib diisi teks atau gambar.');
+      }
+      const row=mediaColumns.map(k=>mediaFields.includes(k)?mediaState[k]:record[k]||'');
+      const [uploaded]=await uploadMediaRows([row],record.ID_Mapel);
+      mediaFields.forEach((k,i)=>record[k]=uploaded[i+7]);
+    }
+    await api('save',{table:t,record});$('editor').close();await refresh();toast('Data disimpan')
+  })},'submit')
 }
 function parseDelimited(text,delimiter){
   const out=[];let row=[],value='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){value+='"';i++}else if(quoted||value===''){quoted=!quoted}else value+=c}else if(c===delimiter&&!quoted){row.push(value);value=''}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(value);if(row.some(x=>x.trim()))out.push(row);row=[];value=''}else value+=c}
   if(quoted)throw new Error('Tanda kutip pada CSV belum ditutup');row.push(value);if(row.some(x=>x.trim()))out.push(row);return out
 }
 function importEditor(){
-  $('editor').innerHTML='<h2>Import / Ganti paket soal A–E</h2><p class="muted">Pilih kelas dan mapel. Unggah CSV atau tempel teks dengan 7 kolom: Pertanyaan|A|B|C|D|E|Kunci.</p><p class="setup"><strong>Paket soal lama akan otomatis diganti.</strong> Hanya kelas dan mapel yang dipilih. Nilai serta sesi ujian yang sudah berjalan tetap tersimpan. Maksimal 150 soal per paket.</p><form id="importForm"><div class="field"><label for="ik">Kelas</label><select id="ik" required>'+options(classList(),kelas,'Pilih kelas')+'</select></div><div class="field"><label for="im">Mapel</label><select id="im" required>'+options(mapelList(kelas),mapel,'Pilih mapel')+'</select></div><div class="field"><label for="csv">File CSV (opsional)</label><input id="csv" type="file" accept=".csv,text/csv,text/plain"></div><div class="field"><label for="format">Pemisah kolom</label><select id="format"><option value="auto">Otomatis</option><option value="|">Pipa |</option><option value=",">Koma ,</option><option value=";">Titik koma ;</option></select></div><div class="field"><label for="items">Data soal</label><textarea id="items" rows="8" required placeholder="2 + 3 = ?|1|2|3|4|5|E"></textarea></div><div class="actions stretch"><button>Import &amp; ganti soal</button><button type="button" id="cancel" class="secondary">Batal</button></div></form>';
-  $('editor').showModal();on('cancel',()=>$('editor').close());on('ik',()=>{$('im').innerHTML=options(mapelList($('ik').value),'','Pilih mapel')},'change');
-  on('csv',async()=>{try{const file=$('csv').files[0];if(file){if(file.size>1800000)throw new Error('File terlalu besar');$('items').value=await file.text()}}catch(e){toast(e.message,true)}},'change');
-  on('importForm',e=>{e.preventDefault();run(async()=>{let text=$('items').value.replace(/^\uFEFF/,'').trim();let d=$('format').value;if(d==='auto'){const candidates=['|',',',';'];d=candidates.find(x=>{try{return parseDelimited(text,x)[0]?.length===7}catch(e){return false}})||','}
-    let items=parseDelimited(text,d).map(r=>r.map(x=>x.trim()));if(items[0]?.[0]?.toLowerCase()==='pertanyaan')items.shift();
-    if(!items.length||items.some(r=>r.length!==7))throw new Error('Setiap soal harus berisi tepat 7 kolom. Periksa format pemisah.');
-    const selectedKelas=$('ik').value,selectedMapel=$('im').value;
-    const target=data.Mapel.find(m=>String(m.ID_Mapel)===selectedMapel&&String(m.Kelas)===selectedKelas);
-    if(!target)throw new Error('Pilih kelas dan mapel yang sesuai.');
-    if(items.length>150)throw new Error('Maksimal 150 soal per paket ujian.');
-    const oldCount=data.Soal.filter(q=>String(q.ID_Mapel)===selectedMapel&&String(q.Kelas)===selectedKelas).length;
-    if(!confirm('Ganti paket '+target.Nama_Mapel+' · Kelas '+selectedKelas+'?\n'+oldCount+' soal lama pada daftar saat ini akan diganti dengan '+items.length+' soal baru. Nilai dan sesi ujian yang berjalan tidak dihapus.'))return;
-    const result=await api('replaceSoal',{mapel:selectedMapel,kelas:selectedKelas,items,confirm:'REPLACE'});
-    $('editor').close();await refresh();toast(result.added+' soal baru disimpan. '+result.removed+' soal lama diganti.')})},'submit')
+  $('editor').innerHTML='<h2>Import / Ganti paket soal A–E</h2><p class="muted">CSV, Excel (.xlsx) atau teks. Kolom wajib: Pertanyaan, A, B, C, D, E, Kunci. Kolom opsional: Gambar, Gambar_A sampai Gambar_E.</p><p class="setup"><strong>Paket soal lama pada mapel dan kelas ini akan diganti.</strong> Sesi aktif dan nilai lama tetap aman. Maksimal 150 soal.</p><form id="importForm"><div class="formgrid"><div class="field"><label for="ik">Kelas</label><select id="ik" required>'+options(classList(),kelas,'Pilih kelas')+'</select></div><div class="field"><label for="im">Mapel</label><select id="im" required>'+options(mapelList(kelas),mapel,'Pilih mapel')+'</select></div></div><div class="field"><label for="csv">File CSV atau Excel</label><input id="csv" type="file" accept=".csv,.xlsx,.txt"><p class="muted">Excel: gunakan sheet pertama. Gambar tertanam diletakkan di atas sel (Place over Cells), satu gambar per pertanyaan/pilihan.</p></div><button id="templateSoal" type="button" class="secondary">Unduh template CSV</button><div class="field"><label for="format">Pemisah kolom teks</label><select id="format"><option value="auto">Otomatis</option><option value="|">Pipa |</option><option value=",">Koma ,</option><option value=";">Titik koma ;</option></select></div><div class="field"><label for="items">Tempel data soal (jika tidak memakai Excel)</label><textarea id="items" rows="6" placeholder="2 + 3 = ?|1|2|3|4|5|E"></textarea></div><p id="importStatus" class="muted" role="status"></p><div id="importPreview" class="import-preview"></div><div class="actions stretch"><button type="button" id="previewImport" class="secondary">Periksa &amp; preview</button><button id="commitImport" disabled>Import &amp; ganti soal</button><button type="button" id="cancel" class="secondary">Batal</button></div></form>';
+  let excelRows=null,previewRows=null,revision=0,reading=false;
+  const invalidate=()=>{previewRows=null;$('commitImport').disabled=true;$('importPreview').innerHTML='';};
+  $('editor').showModal();on('cancel',()=>$('editor').close());on('ik',()=>{$('im').innerHTML=options(mapelList($('ik').value),'','Pilih mapel');invalidate()},'change');
+  on('im',invalidate,'change');
+  on('templateSoal',()=>{
+    const csv=mediaColumns.join(',')+'\n"2 + 3 = ?",1,2,3,4,5,E,,,,,,\n';
+    const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='Template-Soal-CBT.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  on('csv',async()=>{
+    const rev=++revision;invalidate();excelRows=null;$('items').value='';$('items').disabled=false;
+    const file=$('csv').files[0];if(!file)return;
+    reading=true;$('importStatus').textContent='Membaca file dan menyiapkan gambar…';
+    try{
+      if(/\.xlsx$/i.test(file.name)){const rows=await readXlsx(file);if(rev!==revision)return;excelRows=rows;$('items').disabled=true;}
+      else{if(file.size>1800000)throw new Error('CSV terlalu besar.');const content=await file.text();if(rev!==revision)return;$('items').value=content;}
+      $('importStatus').textContent='File siap. Klik Periksa & preview.';
+    }catch(e){if(rev===revision){$('importStatus').textContent=e.message;toast(e.message,true);$('csv').value='';}}
+    finally{if(rev===revision)reading=false;}
+  },'change');
+  on('items',()=>{revision++;reading=false;excelRows=null;invalidate()},'input');
+  on('format',invalidate,'change');
+  const target=()=>{const m=data.Mapel.find(m=>String(m.ID_Mapel)===$('im').value&&String(m.Kelas)===$('ik').value);if(!m)throw new Error('Pilih kelas dan mapel yang sesuai.');return m;};
+  on('previewImport',()=>{
+    try{if(reading)throw new Error('Tunggu pembacaan Excel selesai.');target();invalidate();
+      previewRows=validateImportRows(excelRows||csvRows($('items').value,$('format').value));
+      const n=previewRows.reduce((sum,row)=>sum+row.slice(7).filter(Boolean).length,0);
+      $('importStatus').textContent=previewRows.length+' soal valid · '+n+' gambar. Periksa urutan dan kunci sebelum menyimpan.';
+      $('importPreview').innerHTML=previewRows.map((r,i)=>'<details '+(i===0?'open':'')+'><summary>Soal '+(i+1)+' · Kunci '+esc(r[6])+'</summary><p class="media-text">'+bidiText(r[0])+'</p>'+imagePreview(r[7], 'Gambar soal '+(i+1))+'<div>'+letters.map((k,j)=>'<div class="media-text"><div class="preview-option"><b dir="ltr">'+k+'.</b><span>'+bidiText(r[j+1])+'</span></div>'+imagePreview(r[j+8], 'Pilihan '+k)+'</div>').join('')+'</div></details>').join('');
+      $('commitImport').disabled=false;
+    }catch(e){invalidate();$('importStatus').textContent=e.message;toast(e.message,true);}
+  });
+  on('importForm',e=>{e.preventDefault();run(async()=>{
+    if(!previewRows||reading)throw new Error('Periksa & preview soal terlebih dahulu.');
+    const m=target(),items=previewRows.map(r=>r.slice());
+    const oldCount=data.Soal.filter(q=>String(q.ID_Mapel)===String(m.ID_Mapel)&&String(q.Kelas)===String(m.Kelas)).length;
+    if(!confirm('Ganti paket '+m.Nama_Mapel+' · Kelas '+m.Kelas+'?\n'+oldCount+' soal lama diganti '+items.length+' soal baru. Nilai dan sesi aktif tetap tersimpan.'))return;
+    const controls=[...e.target.querySelectorAll('input,select,textarea')].filter(x=>!x.disabled);controls.forEach(x=>x.disabled=true);
+    try{
+      const uploaded=await uploadMediaRows(items,m.ID_Mapel,msg=>$('importStatus').textContent=msg);
+      $('importStatus').textContent='Menyimpan paket soal…';
+      const result=await api('replaceSoal',{mapel:m.ID_Mapel,kelas:m.Kelas,items:uploaded,confirm:'REPLACE'});
+      $('editor').close();await refresh();toast(result.added+' soal baru disimpan. '+result.removed+' soal lama diganti.');
+    }finally{controls.forEach(x=>x.disabled=false)}
+  })},'submit');
 }
 function reset(mode,nis=''){run(async()=>{const scope=nis?'NIS '+nis:[kelas||'Semua kelas',mapel?mapelName(mapel):'Semua mapel'].join(' / ');const explanation=mode==='status'?'Sesi yang sedang berjalan dibatalkan; nilai yang sudah selesai tidak dihapus.':'Semua sesi & nilai dalam cakupan dihapus permanen; siswa bisa mengulang.';
   if(prompt(scope+'\n'+explanation+'\nKetik RESET untuk melanjutkan')!=='RESET')return;
